@@ -24,7 +24,12 @@ import { dirname as pathDirname, join, resolve } from "node:path";
 // place. Drop them so `rg "Sync$" apps/api/src` returns only
 // the live sync sites (accessSync at startup, existsSync /
 // globSync on the binary-detect path).
-import { accessSync, globSync, existsSync } from "node:fs";
+import { accessSync, existsSync } from "node:fs";
+import { globSync as glob } from "tinyglobby";
+
+function globSync(pattern: string): string[] {
+  return glob(pattern.replaceAll("\\", "/"), { absolute: true });
+}
 import os from "node:os";
 import type { LLMTool } from "../llm/zai-client.js";
 import { logger } from "../utils/logger.js";
