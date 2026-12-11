@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { lstat, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -8,6 +8,7 @@ import { loadConfig } from "../config.js";
 import { broadcastEvent, readData, updateData } from "../services/data-store.js";
 import { compileAndVerify, godotExecutable } from "../services/factory.js";
 import { characterImageSchema, characterPromptSchema, CharacterProviderError, generateFactoryCharacter } from "../services/factory-character.js";
+import { exportFactoryArchive } from "../services/factory-web-export.js";
 import { FactoryPublishError, publishFactoryRun, readFactoryPublication } from "../services/factory-publish.js";
 import { PhotoSegmentationError } from "../services/factory-photo.js";
 import { InvalidSpriteError } from "../services/factory-sprites.js";
@@ -93,7 +94,7 @@ factoryRouter.post("/runs", async (req, res, next) => {
   }
 });
 
-factoryRouter.post("/runs/:id/:runId/publish", async (req, res, next) => {
+const verifiedRun: RequestHandler = async (req, res, next) => {
   const id = projectId.safeParse(req.params.id);
   const runId = z.string().regex(/^run-[0-9a-f-]{36}$/).safeParse(req.params.runId);
   if (!id.success || !runId.success) {
@@ -109,10 +110,23 @@ factoryRouter.post("/runs/:id/:runId/publish", async (req, res, next) => {
     const manifest = resolveProjectWorkspace(path.join("playable-factory", id.data, runId.data, "result.json"));
     const run: FactoryRunResult = JSON.parse(await readFile(manifest, "utf8"));
     if (run.runId !== runId.data || run.projectId !== id.data || !run.passed) {
-      res.status(409).json({ success: false, error: "Only a verified run can be published." });
+      res.status(409).json({ success: false, error: "This operation requires a verified run." });
       return;
     }
-    const publication = await publishFactoryRun(path.dirname(manifest), godotExecutable(loadConfig().GODOT_BIN));
+    res.locals.factoryRunDir = path.dirname(manifest);
+    next();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT" && (error as NodeJS.ErrnoException).syscall === "open") {
+      res.status(404).json({ success: false, error: "Factory run or export asset not found." });
+    } else {
+      next(error);
+    }
+  }
+};
+
+factoryRouter.post("/runs/:id/:runId/publish", verifiedRun, async (_req, res, next) => {
+  try {
+    const publication = await publishFactoryRun(res.locals.factoryRunDir, godotExecutable(loadConfig().GODOT_BIN));
     res.json({ success: true, data: publication });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT" && (error as NodeJS.ErrnoException).syscall === "open") {
@@ -122,6 +136,20 @@ factoryRouter.post("/runs/:id/:runId/publish", async (req, res, next) => {
     } else {
       next(error);
     }
+  }
+});
+
+factoryRouter.get("/runs/:id/:runId/downloads/:format", verifiedRun, async (req, res, next) => {
+  const format = req.params.format;
+  if (format !== "html5" && format !== "godot") {
+    res.status(404).json({ success: false, error: "Unknown download format." });
+    return;
+  }
+  try {
+    const archive = await exportFactoryArchive(res.locals.factoryRunDir, godotExecutable(loadConfig().GODOT_BIN), format);
+    res.attachment(`${req.params.id}-${format}.zip`).send(archive);
+  } catch (error) {
+    next(error);
   }
 });
 

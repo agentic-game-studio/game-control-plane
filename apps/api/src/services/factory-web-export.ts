@@ -4,6 +4,10 @@ import * as fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, promisify } from "node:util";
+import { tmpdir } from "node:os";
+import { buffer } from "node:stream/consumers";
+import { PassThrough } from "node:stream";
+import yazl from "yazl";
 import { gzip } from "node:zlib";
 import { gameSpecSchema, qaFailureReportSchema } from "@game-studio/config";
 import { z } from "zod";
@@ -86,7 +90,7 @@ async function copyVerifiedSnapshot(runDir: string, snapshot: string) {
     // Re-encode only the decoded pixels; uploaded metadata is unnecessary for gameplay.
     await fs.writeFile(path.join(snapshot, "assets", file), await png.png().toBuffer());
   }
-  await fs.writeFile(path.join(snapshot, "level_spec.json"), JSON.stringify(spec));
+  await fs.writeFile(path.join(snapshot, "level_spec.json"), JSON.stringify(spec, null, 2) + "\n");
   return finalAttempt;
 }
 
@@ -95,7 +99,7 @@ async function godot(binary: string, snapshot: string, args: string[], timeout: 
     await exec(binary, ["--headless", "--path", snapshot, ...args], { timeout, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024 });
   } catch (cause) {
     const message = cause as Error & { stderr?: string; stdout?: string };
-    throw new Error("Godot Web export failed. " + (message.stderr || message.stdout || message.message).trim().slice(-1800), { cause });
+    throw new Error("Godot export failed. " + (message.stderr || message.stdout || message.message).trim().slice(-1800), { cause });
   }
 }
 
@@ -137,6 +141,48 @@ async function prepareWebAssets(output: string, format: WebExportFormat) {
   }
 }
 
+async function playtestSnapshot(binary: string, snapshot: string, attempt: number) {
+  await godot(binary, snapshot, ["--fixed-fps", "60", "--time-scale", "5", "--", "--qa-mode", `--attempt=${attempt}`], 30_000);
+  const report = qaFailureReportSchema.parse(await readJson(path.join(snapshot, "qa_report.json")));
+  if (!report.passed || report.attempt !== attempt) throw new Error("The export snapshot failed its Godot playtest.");
+  await fs.unlink(path.join(snapshot, "qa_report.json"));
+  await fs.unlink(path.join(snapshot, "telemetry.jsonl"));
+}
+
+async function archiveDirectory(directory: string): Promise<Buffer> {
+  const archive = new yazl.ZipFile();
+  const files = await fs.readdir(directory, { recursive: true, withFileTypes: true });
+  const stream = new PassThrough();
+  archive.on("error", error => stream.destroy(error));
+  archive.outputStream.pipe(stream);
+  for (const file of files) {
+    if (!file.isFile()) continue;
+    const fullPath = path.join(file.parentPath, file.name);
+    const key = path.relative(directory, fullPath).split(path.sep).join("/");
+    archive.addFile(fullPath, key, { compressionLevel: 9 });
+  }
+  archive.end();
+  return buffer(stream);
+}
+
+export async function exportFactoryArchive(runDir: string, binary: string, format: "godot" | "html5") {
+  const staging = await fs.mkdtemp(path.join(tmpdir(), "factory-download-"));
+  try {
+    const directory = path.join(staging, format);
+    if (format === "html5") {
+      await exportVerifiedWeb(runDir, directory, binary, "static");
+      return await archiveDirectory(directory);
+    }
+    const attempt = await copyVerifiedSnapshot(path.resolve(runDir), directory);
+    // Capture the editable sources before Godot creates import caches and QA outputs.
+    const archive = await archiveDirectory(directory);
+    await playtestSnapshot(binary, directory, attempt);
+    return archive;
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true });
+  }
+}
+
 /** Export a reviewed engine template with the run's current, independently playtested inputs. */
 export async function exportVerifiedWeb(runDir: string, outputDir: string, binary: string, format: WebExportFormat = "pages"): Promise<void> {
   const destination = path.resolve(outputDir);
@@ -152,11 +198,7 @@ export async function exportVerifiedWeb(runDir: string, outputDir: string, binar
     const snapshot = path.join(staging, "project");
     const output = path.join(staging, "public");
     const attempt = await copyVerifiedSnapshot(path.resolve(runDir), snapshot);
-    await godot(binary, snapshot, ["--fixed-fps", "60", "--time-scale", "5", "--", "--qa-mode", `--attempt=${attempt}`], 30_000);
-    const report = qaFailureReportSchema.parse(await readJson(path.join(snapshot, "qa_report.json")));
-    if (!report.passed || report.attempt !== attempt) throw new Error("The export snapshot failed its Godot playtest.");
-    await fs.unlink(path.join(snapshot, "qa_report.json"));
-    await fs.unlink(path.join(snapshot, "telemetry.jsonl"));
+    await playtestSnapshot(binary, snapshot, attempt);
     const custom = process.env.GODOT_WEB_TEMPLATE;
     if (custom) {
       const preset = path.join(snapshot, "export_presets.cfg");

@@ -4,13 +4,32 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreateProjectRequest, FactoryPublication, FactoryRunResult, Project } from "@game-studio/types";
 import { Modal } from "@/components/Modal";
 import { prepareCharacterImage } from "@/lib/factory-character";
-import { apiFetch } from "@/lib/api";
+import { apiDownload, apiFetch } from "@/lib/api";
 
 function RunEvidence({ result }: { result: FactoryRunResult }) {
   const [publication, setPublication] = useState<FactoryPublication | undefined>(result.publication);
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState("");
 
+  const [downloading, setDownloading] = useState<"html5" | "godot" | null>(null);
+  const [downloadError, setDownloadError] = useState("");
+  async function download(format: "html5" | "godot") {
+    setDownloading(format);
+    setDownloadError("");
+    try {
+      const blob = await apiDownload(`/api/factory/runs/${encodeURIComponent(result.projectId)}/${encodeURIComponent(result.runId)}/downloads/${format}`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${result.projectId}-${format}.zip`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : "Could not download this run.");
+    } finally {
+      setDownloading(null);
+    }
+  }
   async function publish() {
     setPublishing(true);
     setPublishError("");
@@ -42,6 +61,16 @@ function RunEvidence({ result }: { result: FactoryRunResult }) {
         <strong>Editable Godot project on the API host</strong>
         <code className="block break-all select-all">{result.projectPath}</code>
       </div>
+      {result.passed && (
+        <div className="flex flex-wrap gap-4 text-sm">
+          {(["html5", "godot"] as const).map(format => (
+            <button key={format} type="button" className="underline" disabled={downloading !== null} onClick={() => download(format)}>
+              {downloading === format ? "Preparing download…" : format === "html5" ? "Download HTML5 ZIP" : "Download editable Godot project ZIP"}
+            </button>
+          ))}
+        </div>
+      )}
+      {downloadError && <p role="alert" className="text-red-800">{downloadError}</p>}
       {publication ? (
         <div className="border-t pt-3">
           <a className="underline" href={publication.url} target="_blank" rel="noreferrer">Open playable game</a>

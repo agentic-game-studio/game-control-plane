@@ -32,6 +32,10 @@ Choose **Publish game to Cloudflare** on a verified run in the dashboard, or use
 pnpm --filter @game-studio/api factory:publish --run /absolute/path/to/run-directory
 ```
 
+After a run passes, its result offers **Download HTML5 ZIP** and **Download editable Godot project ZIP**. Extract the Godot ZIP, import its root `project.godot` in Godot 4, and press F6 on `Main.tscn` or F5 to play. The archive includes the verified level, sprite sheets, scenes, and GDScript. Both downloads also work before publishing to Cloudflare.
+
+To write a ZIP from the CLI, run `pnpm --filter @game-studio/api factory:export --run /absolute/path/to/run-directory --format godot --output /absolute/path/to/project.zip`. Use `--format html5` for the browser build.
+
 For a portable HTML5 folder, run `pnpm --filter @game-studio/api factory:export --run /absolute/path/to/run-directory --output /absolute/path/to/site`. Serve that folder over HTTP or HTTPS with `.wasm` served as `application/wasm`.
 
 The publisher builds from the trusted platformer template and playtests the export input again. It checks that Cloudflare serves the matching game data before returning the link. The run keeps the deployed files and receipt. The CLI also writes `play-on-mobile.png`. Open the URL or scan the QR on a phone and use the on-screen movement and jump controls.

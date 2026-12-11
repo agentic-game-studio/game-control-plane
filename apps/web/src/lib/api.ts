@@ -1,6 +1,18 @@
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const API_KEY = process.env.NEXT_PUBLIC_API_KEY ?? "";
 
+export async function apiDownload(path: string): Promise<Blob> {
+  const response = await fetch(API_BASE + path, {
+    headers: { "x-api-key": API_KEY },
+    signal: AbortSignal.timeout(300_000),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || `Download failed (HTTP ${response.status})`);
+  }
+  return response.blob();
+}
+
 // 13-M-apiFetch: bound request time with AbortController. Without
 // this, a hung backend (or a connection that established the TCP
 // socket but never returned a response) leaves the React hook

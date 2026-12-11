@@ -238,6 +238,10 @@ test.describe("UI: Dashboard Project Creation", () => {
         createdProjectIds.push(body.projectId);
         await route.fulfill({ json: { success: true, data: result } });
       });
+      await page.route("**/api/factory/runs/*/*/downloads/*", async route => {
+        expect(route.request().headers()["x-api-key"]).toBe(API_KEY);
+        await route.fulfill({ contentType: "application/zip", body: Buffer.from("test archive") });
+      });
       await page.route("**/api/factory/runs/*/*/publish", async (route) => {
         expect(route.request().method()).toBe("POST");
         expect(new URL(route.request().url()).pathname).toBe(`/api/factory/runs/${result.projectId}/${result.runId}/publish`);
@@ -263,6 +267,13 @@ test.describe("UI: Dashboard Project Creation", () => {
       const publishButton = dialog.getByRole("button", { name: "Publish game to Cloudflare" });
       if (verified) {
         await expect(dialog.getByText(/Moved the goal/)).toBeVisible();
+        for (const [format, label] of [["html5", "Download HTML5 ZIP"], ["godot", "Download editable Godot project ZIP"]]) {
+          const pending = page.waitForEvent("download");
+          await dialog.getByRole("button", { name: label }).click();
+          const file = await pending;
+          expect(file.suggestedFilename()).toBe(`${result.projectId}-${format}.zip`);
+          expect(fs.readFileSync((await file.path())!, "utf8")).toBe("test archive");
+        }
         await publishButton.click();
         await expectSharingLinks(dialog);
         const downloading = page.waitForEvent("download");
@@ -272,6 +283,7 @@ test.describe("UI: Dashboard Project Creation", () => {
         const downloadedPath = await download.path();
         expect(fs.readFileSync(downloadedPath!)).toEqual(Buffer.from(publishedGame.qrDataUrl.split(",")[1], "base64"));
       } else {
+        await expect(dialog.getByRole("button", { name: /Download .*ZIP/ })).toHaveCount(0);
         await expect(publishButton).toHaveCount(0);
         await expect(dialog.getByRole("link", { name: "Download QR code" })).toHaveCount(0);
       }

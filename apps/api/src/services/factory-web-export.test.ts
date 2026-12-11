@@ -6,9 +6,10 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { createPlatformerSpec } from "@game-studio/config";
 import { afterEach, expect, it } from "vitest";
+import { unzipSync } from "fflate";
 import sharp from "sharp";
 import { compileAndVerify, godotExecutable } from "./factory.js";
-import { exportVerifiedWeb } from "./factory-web-export.js";
+import { exportFactoryArchive, exportVerifiedWeb } from "./factory-web-export.js";
 
 const template = fileURLToPath(new URL("../../../../templates/platformer_2d", import.meta.url));
 const binary = godotExecutable(process.env.GODOT_BIN);
@@ -105,3 +106,16 @@ it.skipIf(!hasGodot || !process.env.GODOT_WEB_TEMPLATE)("exports a real repaired
   expect(await fs.readFile(path.join(output, "_routes.json"), "utf8")).toContain("/index.wasm");
   for (const file of await fs.readdir(output)) expect((await fs.stat(path.join(output, file))).size).toBeLessThanOrEqual(25 * 1024 * 1024);
 }, 180_000);
+
+it.skipIf(!hasGodot)("packages the verified level and editable sources without workspace or editor state", async () => {
+  const { run, game, spec } = await fixture();
+  await fs.writeFile(path.join(game, "Main.gd"), "workspace edit");
+  const files = unzipSync(await exportFactoryArchive(run, binary, "godot"));
+  expect(Object.keys(files).sort()).toEqual([
+    "GameFrame.gd", "Level.gd", "Main.gd", "Main.tscn", "Player.gd", "QABotController.gd",
+    "assets/player.png", "assets/enemy.png", "assets/background.png", "assets/tileset.png",
+    "project.godot", "level_spec.json", "export_presets.cfg", "web-touch.js",
+  ].sort());
+  expect(Buffer.from(files["Main.gd"])).toEqual(await fs.readFile(path.join(template, "Main.gd")));
+  expect(JSON.parse(Buffer.from(files["level_spec.json"]).toString())).toEqual(spec);
+});
