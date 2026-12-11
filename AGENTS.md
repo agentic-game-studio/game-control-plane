@@ -32,7 +32,7 @@ Before delegating code discovery, query the graph and check coverage in the pare
 
 ## Run the studio locally
 
-1. Use Node.js 20 or later and the pnpm version pinned in [package.json](package.json). From the repository root, run `pnpm install --frozen-lockfile`.
+1. Use Node.js 24 or later and the pnpm version pinned in [package.json](package.json). From the repository root, run `pnpm install --frozen-lockfile`.
 2. For the filtered API dev command, use [apps/api/.env.example](apps/api/.env.example) as the template for `apps/api/.env`. Set `API_SECRET` to at least 16 characters and configure `ZAI_API_KEY` or `KIMI_API_KEY`. Use `WORKSPACE_DIR=../../workspace` to load the tracked prompts when launching from the API package.
 3. Set `NEXT_PUBLIC_API_KEY` in `apps/web/.env.local` to the same local value as `API_SECRET`. Keep provider keys in the API environment.
 4. Run `pnpm --filter @game-studio/api dev` and `pnpm --filter @game-studio/web dev` in separate terminals. The studio defaults to port 3000 and the API to port 3001.
