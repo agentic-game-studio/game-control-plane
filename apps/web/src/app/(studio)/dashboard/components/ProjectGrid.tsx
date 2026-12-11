@@ -156,7 +156,7 @@ export function ProjectGrid({
             No active directories found.
           </p>
           <p className="font-[var(--font-terminal)] text-xs text-[#737688] mt-1">
-            Choose New Project to build and verify your first Godot platformer.
+            Choose New Project to build and verify your first Godot game.
           </p>
         </div>
       )}

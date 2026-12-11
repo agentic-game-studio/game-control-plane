@@ -1,0 +1,60 @@
+{
+  "template": "endless_runner",
+  "theme": "brand_custom",
+  "accent": "#da611f",
+  "attempts": [
+    {
+      "report": {
+        "attempt": 1,
+        "telemetrySummary": "UNREACHABLE_GAP in 1.57 simulated seconds (94 physics steps).",
+        "passed": false,
+        "failureType": "UNREACHABLE_GAP",
+        "failedAtCoords": {
+          "x": 379.000671386719,
+          "y": 338.091094970703
+        },
+        "offendingPlatformIds": [
+          "p1",
+          "p2"
+        ],
+        "failureCaptureStep": 75,
+        "screenshotUrl": "attempt-1/qa_failure_frame.png"
+      },
+      "patch": {
+        "op": "replace",
+        "path": "/level/platforms/0/width",
+        "before": 120,
+        "value": 334,
+        "description": "Extended p1 from 120 to 334px so the player can jump to p2."
+      }
+    },
+    {
+      "report": {
+        "attempt": 2,
+        "telemetrySummary": "Completed 2 runner laps (2400 px) in 9.23 simulated seconds.",
+        "passed": true
+      }
+    }
+  ],
+  "brandBatch": {
+    "requested": 10,
+    "accent": "#127f77",
+    "minZipBytes": 4898576,
+    "maxZipBytes": 4898648
+  },
+  "runnerExports": {
+    "runner-ad.zip": {
+      "bytes": 4900647,
+      "sha256": "b2cae62a2bb6011fc7f9fd3d47f80bcd84a6813171d20113eba4a2b5ed3602b1"
+    },
+    "runner-godot.zip": {
+      "bytes": 21085,
+      "sha256": "8651d4bacfd126e953697ff7a972b36fe19282d69a2df0ee1527b824f24eb172"
+    },
+    "runner-html5.zip": {
+      "bytes": 4901090,
+      "sha256": "44a948717a38cebb2723c586b2fc77622b9ead97c14642c98144b4f4ced324ba"
+    }
+  },
+  "distribution": "Local Pages adapter for runner publication. Existing public Chelsea platformer checked in mobile Chromium."
+}

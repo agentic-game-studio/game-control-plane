@@ -251,7 +251,7 @@ async function makeSheet(actor: "player" | "enemy", accent: RGB, subject?: Raste
 export async function prepareFactorySprites(projectPath: string, spec: GameSpecIR, source?: Buffer): Promise<void> {
   const accent = colorFor(spec);
   const subject = source === undefined ? undefined : await readSubject(source);
-  if (subject) tint(subject.data, accent, 0.06);
+  if (subject && spec.theme !== "brand_custom") tint(subject.data, accent, 0.06);
   const [player, enemy] = await Promise.all([makeSheet("player", accent, subject), makeSheet("enemy", accent)]);
   const assets = path.join(projectPath, "assets");
   await Promise.all([writeFile(path.join(assets, "player.png"), player.png), writeFile(path.join(assets, "enemy.png"), enemy.png)]);

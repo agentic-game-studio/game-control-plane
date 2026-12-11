@@ -34,21 +34,21 @@ const RETRYABLE_STATUSES = new Set([502, 503, 504]);
 const RETRY_DELAYS_MS = [250, 750, 2_250];
 const MAX_RETRIES = RETRY_DELAYS_MS.length;
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
+function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (signal.aborted) {
+    if (signal?.aborted) {
       reject(new DOMException("Aborted", "AbortError"));
       return;
     }
     const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
+      signal?.removeEventListener("abort", onAbort);
       resolve();
     }, ms);
     const onAbort = () => {
       clearTimeout(timer);
       reject(new DOMException("Aborted", "AbortError"));
     };
-    signal.addEventListener("abort", onAbort, { once: true });
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -69,6 +69,7 @@ export async function apiFetch<T>(path: string, options?: RequestInit, timeoutMs
   const isRetryable = method === "GET" || method === "HEAD" || method === "OPTIONS";
   let lastError: unknown = undefined;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1], callerSignal);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const onCallerAbort = () => controller.abort();
@@ -94,7 +95,6 @@ export async function apiFetch<T>(path: string, options?: RequestInit, timeoutMs
         // Drain the body so the connection can be reused by the
         // browser's connection pool.
         try { await res.text(); } catch { /* ignore */ }
-        await sleep(RETRY_DELAYS_MS[attempt], controller.signal);
         continue;
       }
 
@@ -122,7 +122,6 @@ export async function apiFetch<T>(path: string, options?: RequestInit, timeoutMs
         }
         // Our own timeout — retry if we have budget and method is safe.
         if (isRetryable && attempt < MAX_RETRIES) {
-          await sleep(RETRY_DELAYS_MS[attempt], controller.signal);
           continue;
         }
         throw new Error(`API request timed out after ${timeoutMs}ms (${path})`);
@@ -130,7 +129,6 @@ export async function apiFetch<T>(path: string, options?: RequestInit, timeoutMs
       // Network-level failure (fetch rejected). Retry only safe methods.
       if (err instanceof TypeError && isRetryable && attempt < MAX_RETRIES) {
         lastError = err;
-        await sleep(RETRY_DELAYS_MS[attempt], controller.signal);
         continue;
       }
       throw err;

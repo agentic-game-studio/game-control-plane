@@ -1,5 +1,5 @@
 // Loaded from the game pack after Godot starts; no network requests are needed.
-window.installPlatformerTouch = function (notify) {
+window.installPlatformerTouch = function (notify, endless = false) {
   if (!navigator.maxTouchPoints && !matchMedia("(any-pointer: coarse)").matches) return null;
 
   const host = document.createElement("div");
@@ -41,6 +41,12 @@ window.installPlatformerTouch = function (notify) {
       </div>
       <button type="button" data-action="jump">Jump</button>
     </div>`;
+  if (endless) {
+    root.querySelector(".directions").remove();
+    root.querySelector(".bottom").style.justifyContent = "flex-end";
+    root.querySelector('[data-action="jump"]').textContent = "Start run";
+    root.querySelector('[role="status"]').textContent = "Tap Start run. Jump to clear each gap.";
+  }
   document.body.append(host);
   const held = new Map();
   const buttons = root.querySelectorAll("button");
@@ -78,7 +84,11 @@ window.installPlatformerTouch = function (notify) {
   window.addEventListener("blur", reset);
   document.addEventListener("visibilitychange", reset);
   return {
-    finish(message) { root.querySelector('[role="status"]').textContent = message; },
+    started() { root.querySelector('[data-action="jump"]').textContent = "Jump"; },
+    finish(message) {
+      const status = root.querySelector('[role="status"]');
+      if (status.textContent !== message) status.textContent = message;
+    },
     destroy() {
       window.removeEventListener("platformer-ad-hidden", reset);
       window.removeEventListener("blur", reset);

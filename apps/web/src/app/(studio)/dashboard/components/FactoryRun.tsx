@@ -6,11 +6,35 @@ import { Modal } from "@/components/Modal";
 import { prepareCharacterImage } from "@/lib/factory-character";
 import { apiDownload, apiFetch } from "@/lib/api";
 
-function RunEvidence({ result }: { result: FactoryRunResult }) {
-  const [publication, setPublication] = useState<FactoryPublication | undefined>(result.publication);
-  const [publishing, setPublishing] = useState(false);
-  const [publishError, setPublishError] = useState("");
+type PublicationState = { publishing: boolean; publication?: FactoryPublication; error?: string };
 
+export function useFactoryPublishing() {
+  const [runs, setRuns] = useState<Record<string, PublicationState>>({});
+  async function publish(result: FactoryRunResult) {
+    const key = publicationKey(result);
+    setRuns(previous => ({ ...previous, [key]: { publishing: true } }));
+    try {
+      const publication = await apiFetch<FactoryPublication>(`/api/factory/runs/${key}/publish`, { method: "POST" }, 600_000);
+      setRuns(previous => ({ ...previous, [key]: { publishing: false, publication } }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not publish this run.";
+      setRuns(previous => ({ ...previous, [key]: { publishing: false, error: message } }));
+    }
+  }
+  return { runs, publish };
+}
+
+function publicationKey(result: FactoryRunResult) {
+  return `${encodeURIComponent(result.projectId)}/${encodeURIComponent(result.runId)}`;
+}
+
+type PublishingProps = { publisher: ReturnType<typeof useFactoryPublishing> };
+
+function RunEvidence({ result, publisher }: { result: FactoryRunResult } & PublishingProps) {
+  const state = publisher.runs[publicationKey(result)];
+  const publication = state?.publication ?? result.publication;
+  const publishing = state?.publishing;
+  const publishError = state?.error;
   const [downloading, setDownloading] = useState<"html5" | "godot" | "mraid" | null>(null);
   const [downloadError, setDownloadError] = useState("");
   const [clickUrl, setClickUrl] = useState(result.publication?.url ?? "");
@@ -32,18 +56,6 @@ function RunEvidence({ result }: { result: FactoryRunResult }) {
       setDownloading(null);
     }
   }
-  async function publish() {
-    setPublishing(true);
-    setPublishError("");
-    try {
-      const endpoint = `/api/factory/runs/${encodeURIComponent(result.projectId)}/${encodeURIComponent(result.runId)}/publish`;
-      setPublication(await apiFetch<FactoryPublication>(endpoint, { method: "POST" }, 600_000));
-    } catch (error) {
-      setPublishError(error instanceof Error ? error.message : "Could not publish this run.");
-    } finally {
-      setPublishing(false);
-    }
-  }
   return (
     <section aria-label="Factory run result" className="flex flex-col gap-3 border-2 border-black bg-white p-4">
       <h3 className={`text-lg font-bold ${result.passed ? "text-green-800" : "text-red-800"}`}>
@@ -59,6 +71,11 @@ function RunEvidence({ result }: { result: FactoryRunResult }) {
               <img src={result.failureFrames[report.attempt]} alt={`Failure frame from attempt ${report.attempt}`}
                 className="my-2 w-full max-w-lg border-2 border-red-700" />
             )}
+            {result.repairFrames?.[report.attempt] && <figure>
+              <img src={result.repairFrames[report.attempt]} alt={`After repair of attempt ${report.attempt}`}
+                className="my-2 w-full max-w-lg border-2 border-green-700" />
+              <figcaption>After repair · same camera and physics step</figcaption>
+            </figure>}
             {patch && <p>Repair applied · {patch.description}</p>}
           </li>
         ))}
@@ -91,11 +108,11 @@ function RunEvidence({ result }: { result: FactoryRunResult }) {
       {publication ? (
         <div className="border-t pt-3">
           <a className="underline" href={publication.url} target="_blank" rel="noreferrer">Open playable game</a>
-          <img src={publication.qrDataUrl} alt="Scan to play this platformer on your phone" width={160} height={160} />
+          <img src={publication.qrDataUrl} alt="Scan to play this game on your phone" width={160} height={160} />
           <a className="text-sm underline" href={publication.qrDataUrl} download="play-on-mobile.png">Download QR code</a>
         </div>
       ) : result.passed && (
-        <button type="button" className="self-start border-2 border-black px-4 py-2 font-bold" disabled={publishing} onClick={publish}>
+        <button type="button" className="self-start border-2 border-black px-4 py-2 font-bold" disabled={publishing} onClick={() => publisher.publish(result)}>
           {publishing ? "Exporting and publishing…" : "Publish game to Cloudflare"}
         </button>
       )}
@@ -104,7 +121,7 @@ function RunEvidence({ result }: { result: FactoryRunResult }) {
   );
 }
 
-export function LatestFactoryRun({ projectId }: { projectId: string }) {
+export function LatestFactoryRun({ projectId, publisher }: { projectId: string } & PublishingProps) {
   const [result, setResult] = useState<FactoryRunResult | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -117,10 +134,10 @@ export function LatestFactoryRun({ projectId }: { projectId: string }) {
     return () => controller.abort();
   }, [projectId]);
   if (error) return <p role="alert">Could not load the latest factory run. {error}</p>;
-  return result ? <RunEvidence key={result.runId} result={result} /> : null;
+  return result ? <RunEvidence publisher={publisher} key={result.runId} result={result} /> : null;
 }
 
-interface FactoryModalProps {
+interface FactoryModalProps extends PublishingProps {
   createProject: (request: CreateProjectRequest) => Promise<Project>;
   onClose: () => void;
   onManual: () => void;
@@ -130,8 +147,10 @@ interface FactoryModalProps {
 const THEMES = { cyberpunk: "Cyberpunk", dungeon: "Dungeon", space: "Space", brand_custom: "Custom brand" };
 const fieldClass = "mt-1 w-full border-2 border-black bg-[#faf8ff] p-2 text-sm";
 
-export function FactoryModal({ createProject, onClose, onManual, onComplete }: FactoryModalProps) {
+export function FactoryModal({ createProject, onClose, onManual, onComplete, publisher }: FactoryModalProps) {
   const [name, setName] = useState("");
+  const [template, setTemplate] = useState("platformer_2d");
+  const [brandColor, setBrandColor] = useState("#899cef");
   const [theme, setTheme] = useState("cyberpunk");
   const [characterMode, setCharacterMode] = useState("default");
   const [characterFile, setCharacterFile] = useState<File | null>(null);
@@ -167,7 +186,7 @@ export function FactoryModal({ createProject, onClose, onManual, onComplete }: F
       projectRef.current = project;
       const runResult = await apiFetch<FactoryRunResult>("/api/factory/runs", {
         method: "POST",
-        body: JSON.stringify({ projectId: project.id, theme, injectDemoBug, ...characterInput }),
+        body: JSON.stringify({ projectId: project.id, template, theme, brandColor: theme === "brand_custom" ? brandColor : undefined, injectDemoBug, ...characterInput }),
       }, 180_000);
       setResult(runResult);
       onComplete(project.id);
@@ -182,18 +201,28 @@ export function FactoryModal({ createProject, onClose, onManual, onComplete }: F
     <Modal isOpen onClose={close} title="Playable Factory"
       onSubmit={result ? undefined : run} submitLabel={busy ? "Building and testing…" : "Build and verify"}
       submitDisabled={busy || !ready} cancelLabel={result ? "Done" : "Cancel"}>
-      {result ? <RunEvidence key={result.runId} result={result} /> : (
+      {result ? <RunEvidence publisher={publisher} key={result.runId} result={result} /> : (
         <div className="flex flex-col gap-4">
-          <p>Build a 2D Godot platformer and test it in a headless playthrough.</p>
+          <p>Build a Godot game and verify it with an automated playthrough.</p>
           <label className="font-bold">Project name
             <input className={fieldClass} maxLength={100} value={name} disabled={busy || !!projectRef.current}
               onChange={(event) => setName(event.target.value)} placeholder="Enter project name..." />
+          </label>
+          <label className="font-bold">Game template
+            <select className={fieldClass} value={template} disabled={busy} onChange={event => setTemplate(event.target.value)}>
+              <option value="platformer_2d">2D platformer</option>
+              <option value="endless_runner">Endless runner</option>
+            </select>
           </label>
           <label className="font-bold">Theme
             <select aria-label="Theme" className={fieldClass} value={theme} disabled={busy} onChange={(event) => setTheme(event.target.value)}>
               {Object.entries(THEMES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
+            {theme === "brand_custom" && <label>Brand accent color
+              <input type="color" value={brandColor} aria-label="Brand accent color" disabled={busy}
+                onChange={event => setBrandColor(event.target.value)} />
+            </label>}
           <label className="font-bold">Player character
             <select aria-label="Player character" className={fieldClass} value={characterMode} disabled={busy} onChange={(event) => {
               setCharacterMode(event.target.value);

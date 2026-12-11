@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createPlatformerSpec } from "@game-studio/config";
+import { createFactorySpec, createPlatformerSpec } from "@game-studio/config";
 import { compileAndVerify, godotExecutable } from "./factory.js";
 
 const binary = godotExecutable(process.env.GODOT_BIN);
@@ -25,9 +25,12 @@ describe.skipIf(!process.env.GODOT_BIN && !installed)("Godot platformer factory"
     const dir = await mkdtemp(path.join(tmpdir(), "factory-test-"));
     temporary.push(dir);
     const observed: number[] = [];
-    const result = await compileAndVerify(createPlatformerSpec("broken", true), dir, binary, undefined, async (attempt, frame) => {
+    const result = await compileAndVerify(createPlatformerSpec("broken", true), dir, binary, undefined, async (attempt, frame, repairFrame) => {
       observed.push(attempt.report.attempt);
-      if (attempt.report.passed) return;
+      if (attempt.report.passed) {
+        expect(repairFrame?.subarray(1, 4).toString()).toBe("PNG");
+        return;
+      }
       expect(frame?.subarray(1, 4).toString()).toBe("PNG");
       expect(attempt.patch?.op).toBe("replace");
       const [runId] = await readdir(dir);
@@ -42,10 +45,45 @@ describe.skipIf(!process.env.GODOT_BIN && !installed)("Godot platformer factory"
     const root = path.dirname(result.projectPath);
     const frame = await readFile(path.join(root, first.report.screenshotUrl!));
     expect(frame.subarray(1, 4).toString()).toBe("PNG");
+    expect(first.report.failureCaptureStep).toBeGreaterThan(0);
+    const comparison = await readFile(path.join(root, "attempt-1/qa_repair_frame.png"));
+    expect(comparison.equals(frame)).toBe(false);
     const telemetry = await readFile(path.join(root, "attempt-2/telemetry.jsonl"), "utf8");
     expect(JSON.parse(telemetry.trim().split("\n").at(-1)!)).toMatchObject({ state: "goal" });
     const repaired = JSON.parse(await readFile(path.join(result.projectPath, "level_spec.json"), "utf8"));
     expect(repaired.level.platforms[0].width).toBe(first.patch!.value);
+  });
+
+  it("repairs an auto-runner gap and traverses two laps on the repaired course", async () => {
+    const run = await verify(createFactorySpec("running", true, "space", "endless_runner"));
+    expect(run.passed).toBe(true);
+    expect(run.attempts.map(attempt => attempt.report.passed)).toEqual([false, true]);
+    expect(run.attempts[0].patch?.path).toBe("/level/platforms/0/width");
+    expect(run.attempts[1].report.telemetrySummary).toMatch(/Completed 2 runner laps/);
+  });
+
+  it("runs past an early goal marker and jumps the gap between consecutive laps", async () => {
+    const spec = createFactorySpec("runner-seam", false, "space", "endless_runner");
+    spec.level.goalPoint.x = 150;
+    spec.level.platforms[2].width = 265;
+    const result = await verify(spec);
+    expect(result.attempts).toHaveLength(1);
+    expect(result.attempts[0].report).toMatchObject({
+      passed: true, telemetrySummary: expect.stringContaining("Completed 2 runner laps"),
+    });
+  });
+
+  it("lands on a short final ledge and repairs an unreachable jump into the next lap", async () => {
+    const spec = createFactorySpec("runner-seam-repair", false, "space", "endless_runner");
+    spec.level.goalPoint.x = 150;
+    spec.level.platforms[2].width = 80;
+    const result = await verify(spec);
+    expect(result.attempts).toHaveLength(2);
+    expect(result.attempts[0].report).toMatchObject({
+      failureType: "UNREACHABLE_GAP", offendingPlatformIds: ["p3", "p1"],
+    });
+    expect(result.attempts[0].patch).toMatchObject({ path: "/level/platforms/2/width", before: 80 });
+    expect(result.attempts[1].report.passed).toBe(true);
   });
 
   it("stops after three repairs and preserves the last failed input", async () => {

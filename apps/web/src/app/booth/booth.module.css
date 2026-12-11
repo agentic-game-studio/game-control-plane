@@ -34,11 +34,12 @@
 .panel { background: #fffdf5; box-shadow: 5px 5px 0 var(--ink); }
 .panel h2, .monitor h2 { font-size: 32px; line-height: 1.2; margin-bottom: 24px; }
 .fields { display: grid; gap: 22px; min-width: 0; }
-.fields legend, .upload { font-size: 15px; font-weight: 650; }
+.fields legend, .upload, .choice { font-size: 15px; font-weight: 650; }
 .themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .themes label { display: flex; align-items: center; gap: 9px; padding: 9px 12px; background: var(--paper); border: 1px solid #abae9e; text-transform: capitalize; cursor: pointer; }
 .themes label:has(input:checked) { border-color: var(--ink); background: var(--lime); }
 .fields input { accent-color: var(--ink); }
+.choice select, .choice textarea { display: block; margin-top: 8px; width: 100%; border: 1px solid var(--line); padding: 9px; background: white; font: inherit; font-weight: 400; }
 .upload small { font-weight: 400; color: var(--line); }
 .upload input { display: block; margin-top: 8px; width: 100%; border: 1px dashed #929788; padding: 8px; font-size: 13px; font-weight: 400; }
 .upload input::file-selector-button { background: #e1e2d6; padding: 5px 10px; margin-right: 8px; cursor: pointer; }
@@ -57,9 +58,11 @@
 .log li[data-outcome="passed"] { border-color: var(--lime); }
 .log li[data-outcome="passed"] strong { color: var(--lime); }
 .log strong { font-size: 16px; }
-.log p, .log figcaption { margin-top: 4px; font-size: 14px; overflow-wrap: anywhere; }
+.log p, .log .comparison img { border-color: var(--line); }
+.log figcaption { margin-top: 4px; font-size: 14px; overflow-wrap: anywhere; }
 .log figure { margin-top: 12px; }
 .log img { width: 100%; height: auto; background: black; border: 2px solid #ff8677; }
+.log .comparison img { border-color: var(--line); }
 .log figcaption { color: #bfc8bc; }
 .patch { color: var(--lime); }
 .share { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-top: 22px; border-top: 1px solid var(--line); padding-top: 22px; }

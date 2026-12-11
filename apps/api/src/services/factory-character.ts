@@ -20,7 +20,7 @@ export async function generateFactoryCharacter(prompt: string, theme: Platformer
     throw new CharacterProviderError(503, "Character prompts require OPENAI_API_KEY. You can also upload an image or use the theme character.");
   }
   const artDirection = [
-    `Create a full-body, side-view ${theme} pixel-art platformer character facing right.`,
+    `Create a full-body, side-view ${theme} pixel-art game character facing right.`,
     "Show a single isolated character with the feet visible on a flat white background.",
     "Use crisp edges and a limited palette. Omit text, shadows, scenery and borders.",
     `Character description: ${description}`,
@@ -34,4 +34,11 @@ export async function generateFactoryCharacter(prompt: string, theme: Platformer
     throw new CharacterProviderError(502, "The image provider could not generate this character. Try again or upload an image.");
   }
   throw new CharacterProviderError(502, "The image provider returned an empty or oversized character.");
+}
+
+export async function resolveFactoryCharacter(
+  { theme, characterPrompt, characterImage }: { theme: PlatformerTheme; characterPrompt?: string; characterImage?: string },
+): Promise<Buffer | undefined> {
+  if (characterPrompt) return generateFactoryCharacter(characterPrompt, theme);
+  return characterImage ? Buffer.from(characterImage, "base64") : undefined;
 }

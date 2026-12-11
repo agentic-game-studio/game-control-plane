@@ -32,9 +32,11 @@ function repairGap(spec: GameSpecIR, report: QAFailureReport): FactoryAttempt["p
   const platforms = spec.level.platforms;
   const index = platforms.findIndex(platform => platform.id === from);
   const left = platforms[index];
-  const right = platforms[index + 1];
+  const acrossSeam = spec.template === "endless_runner" && index === platforms.length - 1;
+  const right = platforms[acrossSeam ? 0 : index + 1];
   if (!left || !right || right.id !== to || left.y !== right.y || left.type !== "solid" || right.type !== "solid") return;
-  const width = Math.floor(right.x - left.x - spec.physics.maxJumpDistancePx * 0.65);
+  const landingX = right.x + (acrossSeam ? spec.level.widthPx : 0);
+  const width = Math.min(spec.level.widthPx - left.x, Math.floor(landingX - left.x - spec.physics.maxJumpDistancePx * 0.65));
   if (width <= left.width) return;
   const before = left.width;
   left.width = width;
@@ -46,7 +48,7 @@ function repairGap(spec: GameSpecIR, report: QAFailureReport): FactoryAttempt["p
 
 /** Each invocation gets a fresh project. The editable output and every QA input are retained. */
 export async function compileAndVerify(input: unknown, runsDir: string, binary: string, characterImage?: Buffer,
-  onAttempt?: (record: FactoryAttempt, failureFrame?: Buffer) => void | Promise<void>): Promise<FactoryRunResult> {
+  onAttempt?: (record: FactoryAttempt, failureFrame?: Buffer, repairFrame?: Buffer) => void | Promise<void>): Promise<FactoryRunResult> {
   const spec = gameSpecSchema.parse(input);
   const runId = newId("run");
   const runDir = path.join(runsDir, runId);
@@ -81,6 +83,10 @@ export async function compileAndVerify(input: unknown, runsDir: string, binary: 
     await fs.copyFile(levelFile, path.join(evidence, "level_spec.json"));
     const args = ["--headless", "--path", projectPath, "--fixed-fps", "60", "--time-scale", "5",
       "--", "--qa-mode", `--attempt=${attempt}`];
+    const previous = result.attempts.at(-1)?.report;
+    if (previous?.failureCaptureStep && previous.failedAtCoords) {
+      args.push(`--compare-step=${previous.failureCaptureStep}`, `--compare-x=${previous.failedAtCoords.x}`, `--compare-y=${previous.failedAtCoords.y}`);
+    }
     try {
       const { stdout, stderr } = await exec(binary, args, { timeout: 30_000, killSignal: "SIGKILL" });
       await fs.writeFile(path.join(evidence, "godot.log"), stdout + stderr);
@@ -100,6 +106,17 @@ export async function compileAndVerify(input: unknown, runsDir: string, binary: 
       report.screenshotUrl = `attempt-${attempt}/qa_failure_frame.png`;
     }
 
+    let repairFrame: Buffer | undefined;
+    if (previous?.failureCaptureStep) {
+      const comparison = path.join(runDir, `attempt-${previous.attempt}`, "qa_repair_frame.png");
+      try {
+        await fs.rename(path.join(projectPath, "qa_repair_frame.png"), comparison);
+        if (onAttempt) repairFrame = await fs.readFile(comparison);
+      } catch (error) {
+        // A repaired run can finish before the original failure step.
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+    }
     const record: FactoryAttempt = { report };
     result.attempts.push(record);
     if (!report.passed && attempt <= MAX_REPAIRS) {
@@ -108,7 +125,7 @@ export async function compileAndVerify(input: unknown, runsDir: string, binary: 
     }
     if (onAttempt) {
       const frame = report.passed ? undefined : await fs.readFile(path.join(evidence, "qa_failure_frame.png"));
-      await onAttempt(record, frame);
+      await onAttempt(record, frame, repairFrame);
     }
     result.passed = report.passed;
     if (report.passed || !record.patch) break;

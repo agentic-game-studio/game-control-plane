@@ -2,14 +2,14 @@ import { Router, type RequestHandler } from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { createPlatformerSpec, platformerThemeSchema } from "@game-studio/config";
+import { brandColorSchema, createFactorySpec, factoryTemplateSchema, platformerThemeSchema } from "@game-studio/config";
 import type { DashboardData, FactoryRunResult } from "@game-studio/types";
 import { loadConfig } from "../config.js";
 import { broadcastEvent, readData, updateData } from "../services/data-store.js";
 import { boothRequestIdSchema, boothRequestSchema, boothRetrySchema, readBooth, readBoothPublication, retryBooth, startBooth } from "../services/factory-booth.js";
-import { factoryRunsDirectory, readFactoryFailureFrames } from "../services/factory-workspace.js";
+import { factoryRunsDirectory, readFactoryFrames } from "../services/factory-workspace.js";
 import { compileAndVerify, godotExecutable } from "../services/factory.js";
-import { characterImageSchema, characterPromptSchema, CharacterProviderError, generateFactoryCharacter } from "../services/factory-character.js";
+import { characterImageSchema, characterPromptSchema, CharacterProviderError, resolveFactoryCharacter } from "../services/factory-character.js";
 import { AdPackageError, exportFactoryArchive, FactorySnapshotChangedError } from "../services/factory-web-export.js";
 import { FactoryPublishError, publishFactoryRun, readFactoryPublication } from "../services/factory-publish.js";
 import { PhotoSegmentationError } from "../services/factory-photo.js";
@@ -19,8 +19,10 @@ import { resolveProjectWorkspace } from "../utils/workspace.js";
 
 const projectId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/);
 const requestSchema = z.object({
+  template: factoryTemplateSchema.optional(),
   projectId, theme: platformerThemeSchema.default("space"), injectDemoBug: z.boolean().default(false),
   characterImage: characterImageSchema.optional(),
+  brandColor: brandColorSchema.optional(),
   characterPrompt: characterPromptSchema.optional(),
 }).strict().refine(body => !(body.characterImage && body.characterPrompt), {
   message: "Choose a character image or a prompt.",
@@ -91,7 +93,7 @@ factoryRouter.post("/runs", async (req, res, next) => {
     res.status(400).json({ success: false, error: parsed.error.issues[0].message });
     return;
   }
-  const { projectId: id, theme, injectDemoBug, characterImage, characterPrompt } = parsed.data;
+  const { projectId: id, theme, injectDemoBug, template, characterPrompt } = parsed.data;
   try {
     const { projects } = await readData<DashboardData>("dashboard.json");
     const project = projects.find(entry => entry.id === id);
@@ -103,10 +105,9 @@ factoryRouter.post("/runs", async (req, res, next) => {
       res.status(409).json({ success: false, error: "Create a Playable Factory project to run the compiler." });
       return;
     }
-    const source = characterPrompt ? await generateFactoryCharacter(characterPrompt, theme)
-      : characterImage ? Buffer.from(characterImage, "base64") : undefined;
+    const source = await resolveFactoryCharacter(parsed.data);
     const output = await factoryRunsDirectory(id);
-    const result = await compileAndVerify(createPlatformerSpec(id, injectDemoBug, theme), output,
+    const result = await compileAndVerify(createFactorySpec(id, injectDemoBug, theme, template, parsed.data.brandColor), output,
       godotExecutable(loadConfig().GODOT_BIN), source);
     const dashboard = await updateData<DashboardData>("dashboard.json", data => {
       const current = data.projects.find(entry => entry.id === id);
@@ -117,7 +118,10 @@ factoryRouter.post("/runs", async (req, res, next) => {
       return data;
     });
     broadcastEvent({ type: "project:updated", project: dashboard.projects.find(entry => entry.id === id)! });
-    result.failureFrames = await readFactoryFailureFrames(path.join(output, result.runId), result.attempts);
+    [result.failureFrames, result.repairFrames] = await Promise.all([
+      readFactoryFrames(path.join(output, result.runId), result.attempts, "qa_failure_frame.png"),
+      readFactoryFrames(path.join(output, result.runId), result.attempts, "qa_repair_frame.png"),
+    ]);
     res.status(201).json({ success: true, data: result });
   } catch (error) {
     if (error instanceof InvalidSpriteError) {
@@ -218,7 +222,10 @@ factoryRouter.get("/projects/:id/latest", async (req, res, next) => {
     const result: FactoryRunResult = JSON.parse(await readFile(manifest, "utf8"));
     const runDir = path.dirname(manifest);
     result.publication = await readFactoryPublication(runDir);
-    result.failureFrames = await readFactoryFailureFrames(runDir, result.attempts);
+    [result.failureFrames, result.repairFrames] = await Promise.all([
+      readFactoryFrames(runDir, result.attempts, "qa_failure_frame.png"),
+      readFactoryFrames(runDir, result.attempts, "qa_repair_frame.png"),
+    ]);
     res.json({ success: true, data: result });
   } catch (error) {
     next(error);

@@ -1,12 +1,12 @@
 # Game Studio Control Plane
 
-Studio_OS turns a validated level specification into an editable Godot 4 platformer. New projects start in the Playable Factory. The Board Room remains available for agent-led production.
+Studio_OS turns a validated level specification into an editable Godot 4 platformer or endless runner. New projects start in the Playable Factory. The Board Room remains available for agent-led production.
 
 [Milestone 6 verification — photo upload, mobile QR, and both ZIP downloads](docs/verification/milestone-6/README.md)
 
 ## Run the Playable Factory
 
-From the studio dashboard, choose **New Project**, pick a theme and a player character, and select **Build and verify**. Enable the repair demonstration to see the bot miss a jump, inspect the recorded geometry change, and see whether the next playthrough reaches the goal.
+From the studio dashboard, choose **New Project**, select a game template, pick a theme and a player character, and select **Build and verify**. Enable the repair demonstration to see the bot miss a jump, inspect the recorded geometry change, and see whether the next playthrough reaches the goal.
 
 For a local run without starting the studio or configuring a model provider, install the repository dependencies and Godot 4 (tested with 4.4.1 and 4.6.2). Set `GODOT_BIN` to the Godot executable if it is outside the default search path. Docker deployments need a Linux Godot executable and its runtime libraries on the API host.
 
@@ -14,13 +14,15 @@ For a local run without starting the studio or configuring a model provider, ins
 pnpm --filter @game-studio/api factory --output /tmp/playable-factory --demo-bug
 ```
 
+Add `--template endless_runner` for the course that repeats until the player falls. QA checks two laps before exporting it. [Runner verification](docs/verification/ces-runner/README.md)
+
 To use a photo, sketch, or logo, choose **Upload an image**, or add `--character /absolute/path/to/image.png` to the CLI command. The factory accepts PNG and JPEG, generates six 64×64 animation frames, then writes the measured player and enemy hitboxes into the level spec. The game reads the generated PNGs locally.
 
 Transparent artwork and characters on plain backgrounds work with the Node dependencies. For photos with complex backgrounds, configure `PIPELINE_PYTHON` with the asset pipeline’s CPU-enabled `rembg` installation and its U2-Net model. The browser resizes large uploads before sending them. The CLI accepts images up to 3 MiB and 16 megapixels.
 
 To generate a character from text, choose **Generate from a description**, or pass `--character-prompt "a moon explorer in a yellow spacesuit"`. This option uses the configured image provider at build time and requires `OPENAI_API_KEY`.
 
-Each run writes an editable `game/project.godot`, its `level_spec.json`, and a `result.json` manifest. Each attempt retains its input, engine report, and physics telemetry. A failed attempt includes its gameplay frame and any geometry patch applied before the next attempt. The runner stops when the player reaches the goal, encounters a failure it cannot repair, or uses all three repairs.
+Each run writes an editable `game/project.godot`, its `level_spec.json`, and a `result.json` manifest. Each attempt retains its input, engine report, and physics telemetry. A failed attempt includes its gameplay frame and any geometry patch applied before the next attempt. QA stops when the player passes the template’s playtest, encounters a failure it cannot repair, or uses all three repairs.
 
 Open the generated project in Godot and press F6 with `Main.tscn` open, or press F5 to play the project. Use the arrow keys to move and Space to jump. To compile your own level, replace `--demo-bug` with `--spec /absolute/path/to/level_spec.json`. The platformer template includes a single-threaded Web export preset.
 
@@ -28,9 +30,9 @@ Open the generated project in Godot and press F6 with `Main.tscn` open, or press
 
 Configure Cloudflare publishing as described below. Open **Open game booth** on the dashboard, then **Open arena display** and move that window to the gamepad screen. For separate devices, open `/booth` and `/arena` on the same Studio installation. Both use the same booth on one API process.
 
-The visitor chooses a theme, optionally selects a PNG or JPEG, and presses **Build and share my game** to publish the game and its photo-derived character. For a narrated repair, enable the deliberate demo fault before submitting. The operator screen shows Godot’s attempt report, captured failure frame, and geometry correction. The arena keeps the previous game until the next deployment passes verification. Each visitor tab keeps its own QR. If the API restarts during a build, the visitor station shows the interruption. Select the photo again and start a new build. If publication fails after Godot passes, use **Retry publishing this booth game** to publish the same verified run. The previous game stays on the arena during the retry.
+The visitor chooses a platformer or endless runner and a theme. For a custom brand, select an accent color. Use the preset character, upload a photo or logo, take a selfie with a supported tablet camera, or enter a description for the configured image provider. Press **Build and share my game** to publish the game and its photo-derived character. For a narrated repair, enable the deliberate demo fault before submitting. The operator screen shows Godot’s attempt report and geometry correction. When a repaired playthrough reaches the original failure step, the booth and dashboard show both frames from the same camera position. The arena keeps the previous game until the next deployment passes verification. Each visitor tab keeps its own QR. If the API restarts during a build, the visitor station shows the interruption. Select the photo again and start a new build. If publication fails after Godot passes, use **Retry publishing this booth game** to publish the same verified run. The previous game stays on the arena during the retry.
 
-Click the arena game to give it focus. Move with the left stick or D-pad and use the south face button to jump or replay.
+Click the arena game to give it focus. On the platformer, move with the left stick or D-pad and press the south face button to jump or replay. The endless runner moves forward automatically. Press the south face button to start, jump, and restart after a fall. Its QA check requires two complete laps.
 
 ### Publish a verified game
 
@@ -54,7 +56,9 @@ Generate 10–50 MRAID variants from one character photo with the batch CLI. For
 pnpm --filter @game-studio/api factory:batch --character photo.png --count 10 --output ./playable-batch --click-url https://example.org/game
 ```
 
-Use a new output directory. The batch varies jump count and platform gaps while keeping the space theme, physics, photo, and click-through URL consistent. Each ZIP must pass its own Godot playtest and the strict size check. The CLI retains QA evidence under `runs/` and updates `manifest.json` after each variant with the result, archive size, and SHA-256. A failed variant is recorded and the remaining variants continue. The command exits nonzero if any variant failed.
+Pass `--brand-color "#127f77"` to use the same brand accent and preserve the source character colors across the batch. Use a new output directory. The batch varies jump count and platform gaps while keeping the space theme, physics, photo, and click-through URL consistent. Each ZIP must pass its own Godot playtest and the strict size check. The CLI retains QA evidence under `runs/` and updates `manifest.json` after each variant with the result, archive size, and SHA-256. A failed variant is recorded and the remaining variants continue. The command exits nonzero if any variant failed.
+
+To recover an interrupted batch, repeat the command with the same photo, count and click-through URL, add `--resume-from /absolute/path/to/previous-batch`, and choose a fresh `--output` directory. Matching ZIPs and their Godot evidence are copied into the new directory. Entries with failed or missing results, damaged ZIPs, or changed layouts or branding are generated again. The previous batch stays available.
 
 [Playable ads beta verification results](docs/verification/playable-ads-beta/README.md)
 

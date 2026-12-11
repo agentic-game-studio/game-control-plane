@@ -23,11 +23,11 @@ export async function factoryRunsDirectory(id: string) {
   return current;
 }
 
-export async function readFactoryFailureFrames(runDir: string, attempts: FactoryAttempt[]): Promise<Record<string, string>> {
+export async function readFactoryFrames(runDir: string, attempts: FactoryAttempt[], filename: "qa_failure_frame.png" | "qa_repair_frame.png"): Promise<Record<string, string>> {
   const frames: Record<string, string> = {};
   for (const { report } of attempts) {
     if (report.passed || !Number.isSafeInteger(report.attempt) || report.attempt < 1) continue;
-    const name = path.join(`attempt-${report.attempt}`, "qa_failure_frame.png");
+    const name = path.join(`attempt-${report.attempt}`, filename);
     const file = resolveProjectWorkspace(path.join(runDir, name));
     try {
       if (await realpath(file) !== path.join(await realpath(runDir), name)) continue;

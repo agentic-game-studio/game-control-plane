@@ -40,10 +40,7 @@ func bar(rect: Rect2i, color: Color) -> void:
 	if clipped.has_area():
 		image.fill_rect(clipped, color)
 
-func render(spec: Dictionary, level, player, elapsed: float, goal: Vector2, won: bool) -> void:
-	var eye := Vector2i(player.position) - Vector2i(215, 210)
-	eye = eye.clamp(Vector2i.ZERO, (Vector2i(spec.level.widthPx, spec.level.heightPx) - SIZE).max(Vector2i.ZERO))
-	image.blit_rect(background, Rect2i(Vector2i.ZERO, SIZE), Vector2i.ZERO)
+func draw_level(spec: Dictionary, level, eye: Vector2i, elapsed: float) -> void:
 	var screen := Rect2i(Vector2i.ZERO, SIZE)
 	for platform in level.platforms:
 		var rect := Rect2i(Vector2i(platform.x, platform.y) - eye, Vector2i(platform.width, platform.height))
@@ -67,15 +64,32 @@ func render(spec: Dictionary, level, player, elapsed: float, goal: Vector2, won:
 	var enemy_index := int(enemy_frames[0]) + int(elapsed * 8) % (int(enemy_frames[1]) - int(enemy_frames[0]) + 1)
 	for enemy in level.enemies:
 		image.blend_rect(enemy_sheet, Rect2i(enemy_index * enemy_size.x, 0, enemy_size.x, enemy_size.y), Vector2i(enemy.position) - enemy_size / 2 - eye)
-	var flag := Vector2i(goal) - eye
-	bar(Rect2i(flag.x, flag.y-30, 3, 54), Color("#f1f4d0"))
-	bar(Rect2i(flag.x+3, flag.y-30, 24, 16), palette)
+
+func render(spec: Dictionary, level, player, elapsed: float, goal: Vector2, won: bool, previous_level = null, next_level = null, camera_position: Vector2 = Vector2.INF) -> void:
+	var eye := Vector2i(player.position if camera_position == Vector2.INF else camera_position) - Vector2i(215, 210)
+	eye.y = clampi(eye.y, 0, maxi(0, int(spec.level.heightPx) - SIZE.y))
+	if next_level == null:
+		eye.x = clampi(eye.x, 0, maxi(0, int(spec.level.widthPx) - SIZE.x))
+	elif previous_level == null:
+		eye.x = maxi(0, eye.x)
+	image.blit_rect(background, Rect2i(Vector2i.ZERO, SIZE), Vector2i.ZERO)
+	if previous_level != null and eye.x < 0:
+		draw_level(spec, previous_level, eye - Vector2i(previous_level.position), elapsed)
+	draw_level(spec, level, eye, elapsed)
+	if next_level != null and eye.x + SIZE.x > spec.level.widthPx:
+		draw_level(spec, next_level, eye - Vector2i(next_level.position), elapsed)
+	if next_level == null:
+		var flag := Vector2i(goal) - eye
+		bar(Rect2i(flag.x, flag.y-30, 3, 54), Color("#f1f4d0"))
+		bar(Rect2i(flag.x+3, flag.y-30, 24, 16), palette)
 	var sprite: Dictionary = spec.assets.playerSprite
 	var size := Vector2i(sprite.frameWidth, sprite.frameHeight)
 	var animation := "jump" if not player.is_on_floor() else ("run" if absf(player.velocity.x) > 1 else "idle")
 	var frames: Array = sprite.animations[animation]
 	var index := int(frames[0]) + int(elapsed * 8) % (int(frames[1]) - int(frames[0]) + 1)
 	image.blend_rect(sheet, Rect2i(Vector2i(index * size.x, 0), size), Vector2i(player.position) - size / 2 - eye)
+	if next_level != null:
+		return
 	bar(Rect2i(16, 14, 120, 5), Color("#284756"))
 	bar(Rect2i(16, 14, int(120 * clampf(player.position.x / maxf(1, goal.x), 0, 1)), 5), palette)
 	if won:

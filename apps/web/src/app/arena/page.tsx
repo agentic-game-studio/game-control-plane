@@ -15,7 +15,7 @@ export default function ArenaPage() {
         allow="autoplay; fullscreen; gamepad" allowFullScreen tabIndex={0}
         onLoad={event => event.currentTarget.contentWindow?.focus()} />
       <aside className={styles.arenaShare}>
-        <p>Click the game to focus. Move with the left stick or D-pad. Press A to jump or replay.</p>
+        <p>Click the game to focus. Press A to jump or replay. In the platformer, move with the left stick or D-pad. The endless runner moves automatically.</p>
         <img src={active.qrDataUrl} alt="Scan to play the game on this screen" width={128} height={128} />
         <a href={active.url} target="_blank" rel="noreferrer">Play on your phone ↗</a>
       </aside>

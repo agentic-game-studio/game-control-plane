@@ -1,4 +1,9 @@
-import { createPlatformerSpec } from "@game-studio/config";
+import { hash } from "node:crypto";
+import { cp, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { createFactorySpec, gameSpecSchema, type GameSpecIR } from "@game-studio/config";
+import type { FactoryRunResult } from "@game-studio/types";
 
 // Each course pairs an opening jump with a different landing-to-landing rhythm.
 // Keeping the theme and physics fixed lets a batch compare layouts with the same character.
@@ -10,14 +15,14 @@ const courses = [
   { name: "wide-crossing", firstGap: 166, secondGap: 150 },
 ];
 
-export function createBatchVariants(count: number) {
+export function createBatchVariants(count: number, brandColor?: string) {
   if (!Number.isInteger(count) || count < 10 || count > 50) throw new Error("Choose 10 to 50 variants.");
   return Array.from({ length: count }, (_, index) => {
     const course = courses[Math.floor(index / 2) % courses.length];
     const extended = index % 2 === 1;
     const round = Math.floor(index / (2 * courses.length));
     const name = [course.name, extended ? "three-jumps" : "two-jumps", round + 1].join("-");
-    const spec = createPlatformerSpec(name, false);
+    const spec = createFactorySpec(name, false, brandColor ? "brand_custom" : "space", "platformer_2d", brandColor);
     const gaps = [course.firstGap, course.secondGap + 8 * round];
     if (extended) gaps.push(112 + 8 * round);
     let x = 0;
@@ -34,4 +39,65 @@ export function createBatchVariants(count: number) {
     }));
     return { name, spec };
   });
+}
+
+export interface BatchResult {
+  name: string;
+  runId?: string;
+  passed: boolean;
+  godot?: string;
+  error?: string;
+  file?: string;
+  bytes?: number;
+  sha256?: string;
+}
+
+/** Carry an archived creative and its playable project into a fresh batch directory. */
+export async function reuseBatchVariant(previous: string, output: string, row: BatchResult, spec: GameSpecIR) {
+  if (!row.passed || row.name !== spec.projectId || row.file !== spec.projectId + ".zip"
+    || !row.runId || !/^run-[a-f0-9-]{36}$/.test(row.runId)) return false;
+  const source = path.join(previous, "runs", row.runId);
+  const dest = path.join(output, "runs", row.runId);
+  const file = path.join(previous, row.file);
+  let archive: Buffer;
+  let run: FactoryRunResult & { assetDigests?: Record<string, string> };
+  try {
+    const info = await lstat(file);
+    if (!info.isFile() || info.size !== row.bytes || info.size >= 5_000_000) return false;
+    archive = await readFile(file);
+    if (archive.length !== row.bytes || hash("sha256", archive) !== row.sha256) return false;
+    run = JSON.parse(await readFile(path.join(source, "result.json"), "utf8"));
+    if (!run.passed || run.runId !== row.runId || run.projectId !== row.name || !run.attempts.at(-1)?.report.passed) return false;
+    const readSpec = async (dir: string) => gameSpecSchema.parse(JSON.parse(await readFile(path.join(source, dir, "level_spec.json"), "utf8")));
+    const original = await readSpec("attempt-1");
+    const expected = gameSpecSchema.parse(spec);
+    // The compiler measures the actual sprites before writing the first QA input.
+    expected.assets.playerSprite.hitbox = original.assets.playerSprite.hitbox;
+    expected.assets.enemySprite.hitbox = original.assets.enemySprite.hitbox;
+    if (!isDeepStrictEqual(expected, original)) return false;
+    const winning = "attempt-" + run.attempts.length;
+    const report = JSON.parse(await readFile(path.join(source, winning, "qa_report.json"), "utf8"));
+    if (!isDeepStrictEqual(report, run.attempts.at(-1)?.report) || !isDeepStrictEqual(await readSpec(winning), await readSpec("game"))) return false;
+    if (!run.assetDigests) return false;
+    for (const asset of ["player", "enemy", "tileset", "background"] as const) {
+      const bytes = await readFile(path.join(source, "game", "assets", asset + ".png"));
+      if (hash("sha256", bytes) !== run.assetDigests[asset]) return false;
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EACCES") throw error;
+    return false;
+  }
+  await mkdir(path.dirname(dest), { recursive: true });
+  await cp(source, dest, {
+    recursive: true, errorOnExist: true, force: false,
+    filter: async file => {
+      const entry = await lstat(file);
+      if (!entry.isDirectory() && !entry.isFile()) throw new Error("Unexpected file in prior run: " + file);
+      return true;
+    },
+  });
+  run.projectPath = path.join(dest, "game");
+  await writeFile(path.join(dest, "result.json"), JSON.stringify(run, null, 2) + "\n");
+  await writeFile(path.join(output, row.file), archive, { flag: "wx" });
+  return true;
 }

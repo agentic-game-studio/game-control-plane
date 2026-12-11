@@ -44,7 +44,7 @@ describe("platformer spec", () => {
 
   it("rejects unsupported templates and malformed gameplay elements", () => {
     const spec = createPlatformerSpec("demo", false);
-    expect(gameSpecSchema.safeParse({ ...spec, template: "endless_runner" }).success).toBe(false);
+    expect(gameSpecSchema.safeParse({ ...spec, template: "open_world_3d" }).success).toBe(false);
     expect(gameSpecSchema.safeParse({ ...spec, level: { ...spec.level, enemies: [{}] } }).success).toBe(false);
   });
 });

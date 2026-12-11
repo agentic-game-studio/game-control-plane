@@ -246,6 +246,9 @@ export async function exportFactoryArchive(runDir: string, binary: string, forma
       return await archiveDirectory(directory);
     }
     const attempt = await copyVerifiedSnapshot(path.resolve(runDir), directory);
+    // Godot requires the preset's target directory to exist and must skip importing its output.
+    await fs.mkdir(path.join(directory, "build"));
+    await fs.writeFile(path.join(directory, "build", ".gdignore"), "");
     // Capture the editable sources before Godot creates import caches and QA outputs.
     const archive = await archiveDirectory(directory);
     await playtestSnapshot(binary, directory, attempt);

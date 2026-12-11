@@ -9,6 +9,7 @@ export interface FactoryAttempt {
     offendingPlatformIds?: string[];
     /** File path relative to the run manifest. */
     screenshotUrl?: string;
+    failureCaptureStep?: number;
   };
   patch?: {
     op: "replace";
@@ -27,6 +28,8 @@ export interface FactoryRunResult {
   projectPath: string;
   attempts: FactoryAttempt[];
   publication?: FactoryPublication;
+  /** Repaired view at the failed attempt's physics step and camera position. */
+  repairFrames?: Record<string, string>;
   failureFrames?: Record<string, string>;
 }
 
@@ -39,6 +42,8 @@ export interface BoothState {
   phase: "idle" | "building" | "publishing" | "ready" | "failed";
   demo: boolean;
   attempts: FactoryAttempt[];
+  /** Repaired view at the failed attempt's physics step and camera position. */
+  repairFrames?: Record<string, string>;
   failureFrames: Record<string, string>;
   requestId?: string;
   pendingRunId?: string;

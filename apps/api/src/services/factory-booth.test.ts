@@ -41,6 +41,8 @@ it.skipIf(!process.env.GODOT_BIN && !installed)("serializes booth runs and keeps
     expect((await read()).phase).toBe("idle");
     expect((await start({ theme: "space", share: false })).status).toBe(400);
     expect((await start({ theme: "space", share: true, url: "https://example.org" })).status).toBe(400);
+    expect((await start({ theme: "space", share: true, template: "unknown" })).status).toBe(400);
+    expect((await start({ theme: "space", share: true, characterPrompt: "fox", characterImage: "AAAA" })).status).toBe(400);
     const payload = { theme: "space", injectDemoBug: true, share: true };
     const starts = await Promise.all([start(payload), start(payload)]);
     expect(starts.map(r => r.status).sort()).toEqual([202, 409]);
@@ -57,8 +59,8 @@ it.skipIf(!process.env.GODOT_BIN && !installed)("serializes booth runs and keeps
     const { active } = await read();
     expect(active).toMatchObject(publication);
     const requestId = "b12b2dc1-638a-48db-9814-34563dbff949";
-    const second = await start({ theme: "space", share: true, requestId });
-    expect((await second.json()).data).toMatchObject({ phase: "building", demo: false, active });
+    const second = await start({ theme: "space", injectDemoBug: true, share: true, requestId });
+    expect((await second.json()).data).toMatchObject({ phase: "building", demo: true, active });
     await vi.waitFor(async () => expect((await read()).phase).toBe("failed"), { timeout: 30000 });
     expect((await read()).active).toEqual(active);
     const retry = (body: unknown) => fetch(endpoint + "/retry", {
@@ -72,7 +74,9 @@ it.skipIf(!process.env.GODOT_BIN && !installed)("serializes booth runs and keeps
     expect(path.basename(publish.mock.calls[1][0])).toBe(pendingRunId);
     vi.resetModules();
     const { readBooth, retryBooth } = await import("./factory-booth.js");
-    expect(await readBooth()).toMatchObject({ phase: "failed", active, pendingRunId, requestId });
+    const evidence = { demo: true, attempts: failed.attempts, failureFrames: failed.failureFrames, repairFrames: failed.repairFrames };
+    expect(evidence.repairFrames?.["1"]).toMatch(/^data:image\/png;base64,iVBOR/);
+    expect(await readBooth()).toMatchObject({ phase: "failed", active, pendingRunId, requestId, ...evidence });
     expect(await retryBooth(active!.runId)).toBeUndefined();
     publish.mockImplementationOnce(() => new Promise(resolve => { finishPublication = resolve; }));
     const retries = await Promise.all([retryBooth(pendingRunId), retryBooth(pendingRunId)]);
@@ -85,6 +89,9 @@ it.skipIf(!process.env.GODOT_BIN && !installed)("serializes booth runs and keeps
     await vi.waitFor(async () => expect((await readBooth()).phase).toBe("ready"));
     expect((await readBooth()).active).toEqual({ ...next, runId: pendingRunId, requestId });
     expect(await retryBooth(pendingRunId)).toBeUndefined();
+
+    vi.resetModules();
+    expect(await (await import("./factory-booth.js")).readBooth()).toMatchObject({ phase: "ready", ...evidence });
 
     // A process can stop after recording cloud verification but before updating the booth.
     await writeFile(path.join(dir, "data", "factory-booth-active.json"),

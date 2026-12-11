@@ -128,8 +128,11 @@ it.skipIf(!hasGodot)("packages the verified level and editable sources without w
   expect(Object.keys(files).sort()).toEqual([
     "GameFrame.gd", "Level.gd", "Main.gd", "Main.tscn", "Player.gd", "QABotController.gd",
     "assets/player.png", "assets/enemy.png", "assets/background.png", "assets/tileset.png",
-    "project.godot", "level_spec.json", "export_presets.cfg", "web-touch.js",
+    "project.godot", "level_spec.json", "export_presets.cfg", "build/.gdignore", "web-touch.js",
   ].sort());
+  const exportPath = /^export_path="(.+)"$/m.exec(Buffer.from(files["export_presets.cfg"]).toString())?.[1];
+  expect(exportPath).toBeDefined();
+  expect(files[path.posix.join(path.posix.dirname(exportPath!), ".gdignore")]).toBeDefined();
   expect(Buffer.from(files["Main.gd"])).toEqual(await fs.readFile(path.join(template, "Main.gd")));
   expect(JSON.parse(Buffer.from(files["level_spec.json"]).toString())).toEqual(spec);
 });

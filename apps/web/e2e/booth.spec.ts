@@ -9,7 +9,7 @@ test("the paired arena keeps the current visitor's game until the next publicati
   let submissions = 0;
   await context.route("**/api/factory/booth", route => route.fulfill({ json: { success: true, data: booth } }));
   await context.route("**/api/factory/booth/runs", async route => {
-    expect(route.request().postDataJSON()).toMatchObject({ share: true, injectDemoBug: false });
+    expect(route.request().postDataJSON()).toMatchObject({ share: true, injectDemoBug: false, template: "platformer_2d" });
     submissions++;
     booth = { ...booth, phase: "building", requestId: route.request().postDataJSON().requestId };
     await route.fulfill({ status: 202, json: { success: true, data: booth } });
@@ -180,4 +180,49 @@ test("the booth preserves small artwork on a large canvas and strips PNG metadat
   }, uploaded.toString("base64"));
   const blue = [0, 0, 255, 255], white = [255, 255, 255, 255];
   expect(pixels).toEqual([...white, ...blue, ...blue, ...blue, ...white]);
+});
+
+test("the booth switches from the selfie picker to a runner with a character description", async ({ page }) => {
+  const booth: BoothState = { active: null, phase: "idle", demo: false, failureFrames: {}, attempts: [] };
+  await page.route("**/api/factory/booth", route => route.fulfill({ json: { success: true, data: booth } }));
+  await page.route("**/api/factory/booth/runs", route => route.fulfill({
+    status: 202, json: { success: true, data: { ...booth, phase: "building", requestId: route.request().postDataJSON().requestId } },
+  }));
+  await page.goto("/booth");
+  await page.getByLabel("Game template").selectOption("endless_runner");
+  const character = page.getByLabel("Player character");
+  await character.selectOption("selfie");
+  await expect(page.getByLabel(/^Selfie/)).toHaveAttribute("capture", "user");
+  await character.selectOption("prompt");
+  const start = page.getByRole("button", { name: "Build and share my game" });
+  await expect(start).toBeDisabled();
+  await page.getByLabel("Character description").fill(" A red fox in a silver flight suit ");
+  const posted = page.waitForRequest("**/api/factory/booth/runs");
+  await start.click();
+  const body = (await posted).postDataJSON();
+  expect(body).toMatchObject({ template: "endless_runner", characterPrompt: "A red fox in a silver flight suit" });
+  expect(body.characterImage).toBeUndefined();
+  await expect(character).toHaveValue("photo");
+});
+
+test("an archived publication clears private visitor input after the submission response is lost", async ({ page }) => {
+  let booth: BoothState = { active: null, phase: "idle", demo: false, failureFrames: {}, attempts: [] };
+  let requestId = "";
+  const published = { runId: "run-visitor", url: "https://visitor.example.test", qrDataUrl: "data:image/png;base64,AQ==" };
+  await page.route("**/api/factory/booth", route => route.fulfill({ json: { success: true, data: booth } }));
+  await page.route("**/api/factory/booth/runs", route => {
+    requestId = route.request().postDataJSON().requestId;
+    booth = { ...booth, phase: "building", requestId: "another-visitor" };
+    return route.abort("connectionreset");
+  });
+  await page.route("**/api/factory/booth/publications/*", route =>
+    route.fulfill({ json: { success: true, data: { ...published, requestId } } }));
+  await page.goto("/booth");
+  const character = page.getByLabel("Player character");
+  await character.selectOption("prompt");
+  await page.getByLabel("Character description").fill("A visitor's private character description");
+  await page.getByRole("button", { name: "Build and share my game" }).click();
+  await expect(page.getByRole("link", { name: "Open playable game" })).toHaveAttribute("href", published.url);
+  await expect(character).toHaveValue("photo");
+  await expect(page.locator("form [role=alert]")).toHaveCount(0);
 });

@@ -1,8 +1,13 @@
 import { z } from "zod";
 
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/);
+export const factoryTemplateSchema = z.enum(["platformer_2d", "endless_runner"]);
+export type FactoryTemplate = z.infer<typeof factoryTemplateSchema>;
+
 export const platformerThemeSchema = z.enum(["cyberpunk", "dungeon", "space", "brand_custom"]);
 export type PlatformerTheme = z.infer<typeof platformerThemeSchema>;
+
+export const brandColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Choose a six-digit HTML color.");
 
 const dimension = z.number().int().min(1).max(32768);
 const coordinate = z.number().finite().min(0).max(32768);
@@ -95,6 +100,7 @@ export const qaFailureReportSchema = z.discriminatedUnion("passed", [
     // A player can fall past the level boundary before the engine records the failure.
     failedAtCoords: z.object({ x: z.number().finite(), y: z.number().finite() }).strict().optional(),
     offendingPlatformIds: z.array(id).min(1).max(256).optional(),
+    failureCaptureStep: z.number().int().positive().optional(),
     screenshotUrl: z.string().min(1).max(2048).optional(),
   }).strict(),
 ]);
@@ -134,14 +140,14 @@ const assetsSchema = z.object({
 export const gameSpecSchema = z.object({
   version: z.literal("1.0"),
   projectId: id,
-  template: z.literal("platformer_2d"),
+  template: factoryTemplateSchema,
   theme: platformerThemeSchema,
   branding: z.object({
     ctaText: z.string().trim().min(1).max(80),
     ctaUrl: z.string().url().regex(/^https:\/\//),
-    primaryColorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    primaryColorHex: brandColorSchema,
     logoAssetUrl: z.string().url().regex(/^https:\/\//).optional(),
-  }).strict().optional(),
+  }).strict().or(z.object({ primaryColorHex: brandColorSchema }).strict()).optional(),
   physics: physicsSchema,
   assets: assetsSchema,
   level: levelSchema,
@@ -169,14 +175,25 @@ export function createPlatformerSpec(
   injectDemoBug: boolean,
   theme: PlatformerTheme = "space",
 ): GameSpecIR {
+  return createFactorySpec(projectId, injectDemoBug, theme, "platformer_2d");
+}
+
+export function createFactorySpec(
+  projectId: string,
+  injectDemoBug = false,
+  theme: PlatformerTheme = "space",
+  template: FactoryTemplate = "platformer_2d",
+  brandColor?: string,
+): GameSpecIR {
   const gravity = 980;
   const playerSpeed = 260;
   const jumpVelocity = -480;
   return gameSpecSchema.parse({
     version: "1.0",
     projectId,
-    template: "platformer_2d",
+    template,
     theme,
+    ...(brandColor ? { branding: { primaryColorHex: brandColor } } : {}),
     physics: { gravity, playerSpeed, jumpVelocity, ...jumpLimits(gravity, playerSpeed, jumpVelocity) },
     assets: {
       playerSprite: templateSprite("res://assets/player.png"),
@@ -193,7 +210,11 @@ export function createPlatformerSpec(
         { id: "p2", type: "solid", x: 500, y: 360, width: 240, height: 48 },
         { id: "p3", type: "solid", x: 840, y: 360, width: 360, height: 48 },
       ],
-      collectibles: [],
+      collectibles: template === "endless_runner" ? [
+        { id: "opening", x: 95, y: 340, points: 1 },
+        { id: "landing", x: 670, y: 340, points: 1 },
+        { id: "finish", x: 1040, y: 340, points: 1 },
+      ] : [],
       enemies: [],
     },
     qaConfig: { maxPlaytestSeconds: 30, requireGoalReached: true, injectDemoBug },

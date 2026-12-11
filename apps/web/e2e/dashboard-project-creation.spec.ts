@@ -39,7 +39,7 @@ const publishedGame = {
 
 async function expectSharingLinks(section: Locator) {
   await expect(section.getByRole("link", { name: "Open playable game" })).toHaveAttribute("href", publishedGame.url);
-  const qr = section.getByRole("img", { name: "Scan to play this platformer on your phone" });
+  const qr = section.getByRole("img", { name: "Scan to play this game on your phone" });
   await expect(qr).toBeVisible();
   await expect(qr).toHaveAttribute("src", publishedGame.qrDataUrl);
   await expect(qr).toHaveJSProperty("naturalWidth", 37);
@@ -212,7 +212,7 @@ test.describe("UI: Dashboard Project Creation", () => {
     await page.waitForSelector("text=ACTIVE_DIRECTORIES", { timeout: 15_000 });
   });
 
-  test("shows the real Godot failure capture after repair and reload", async ({ page }) => {
+  test("shows both Godot frames from the repair comparison after reload", async ({ page }) => {
     test.skip(!process.env.GODOT_BIN, "Set GODOT_BIN to run the native compiler in this browser test.");
     await page.getByRole("button", { name: /NEW_PROJ/ }).click();
     const dialog = page.getByRole("dialog", { name: "Playable Factory" });
@@ -229,18 +229,27 @@ test.describe("UI: Dashboard Project Creation", () => {
       "attempt-1", "qa_failure_frame.png"));
     const frame = page.getByRole("region", { name: "Factory run result" }).getByAltText("Failure frame from attempt 1");
     const expected = "data:image/png;base64," + png.toString("base64");
+    const repair = page.getByAltText("After repair of attempt 1");
+    const repairedPng = fs.readFileSync(path.join(workspaceDir, "playable-factory", run.projectId, run.runId,
+      "attempt-1", "qa_repair_frame.png"));
+    const expectedRepair = "data:image/png;base64," + repairedPng.toString("base64");
+    expect(expectedRepair).not.toBe(expected);
     await expect(frame).toHaveAttribute("src", expected);
+    await expect(repair).toHaveAttribute("src", expectedRepair);
     await expect(dialog.getByText("Attempt 2 · Passed")).toBeVisible();
     await dialog.getByRole("button", { name: "Done" }).click();
     await page.reload();
     await expect(frame).toHaveAttribute("src", expected);
+    await expect(repair).toHaveAttribute("src", expectedRepair);
   });
 
   for (const verified of [true, false]) {
-    test(verified ? "verified factory publishes a playable link and downloadable QR that persist after close and reload" : "failed factory keeps publishing hidden after close and reload", async ({ page }) => {
+    test(verified ? "closing during publication preserves progress and delivers the playable link and QR after reload" : "failed factory keeps publishing hidden after close and reload", async ({ page }) => {
       const projectName = `Factory UI ${Date.now()}`;
       let publication: typeof publishedGame | undefined;
       let publishCalls = 0;
+      let finishPublish!: () => void;
+      const publicationGate = new Promise<void>(resolve => { finishPublish = resolve; });
       const result = {
         runId: "run-1",
         projectId: "",
@@ -273,6 +282,7 @@ test.describe("UI: Dashboard Project Creation", () => {
         expect(new URL(route.request().url()).pathname).toBe(`/api/factory/runs/${result.projectId}/${result.runId}/publish`);
         expect(route.request().headers()["x-api-key"]).toBe(API_KEY);
         publishCalls++;
+        await publicationGate;
         publication = publishedGame;
         await route.fulfill({ json: { success: true, data: publication } });
       });
@@ -302,9 +312,14 @@ test.describe("UI: Dashboard Project Creation", () => {
           expect(fs.readFileSync((await file.path())!, "utf8")).toBe("test archive");
         }
         await publishButton.click();
-        await expectSharingLinks(dialog);
+        await expect(dialog.getByRole("button", { name: "Exporting and publishing…" })).toBeDisabled();
+        await dialog.getByRole("button", { name: "Done" }).click();
+        const evidence = page.getByRole("region", { name: "Factory run result" });
+        await expect(evidence.getByRole("button", { name: "Exporting and publishing…" })).toBeDisabled();
+        finishPublish();
+        await expectSharingLinks(evidence);
         const downloading = page.waitForEvent("download");
-        await dialog.getByRole("link", { name: "Download QR code" }).click();
+        await evidence.getByRole("link", { name: "Download QR code" }).click();
         const download = await downloading;
         expect(download.suggestedFilename()).toBe("play-on-mobile.png");
         const downloadedPath = await download.path();
@@ -314,7 +329,7 @@ test.describe("UI: Dashboard Project Creation", () => {
         await expect(publishButton).toHaveCount(0);
         await expect(dialog.getByRole("link", { name: "Download QR code" })).toHaveCount(0);
       }
-      await dialog.getByRole("button", { name: "Done" }).click();
+      if (!verified) await dialog.getByRole("button", { name: "Done" }).click();
       const latest = page.getByRole("region", { name: "Factory run result" });
       for (const reload of [false, true]) {
         if (reload) await page.reload();
@@ -334,6 +349,7 @@ test.describe("UI: Dashboard Project Creation", () => {
       await page.getByRole("button", { name: /NEW_PROJ/ }).click();
       const dialog = page.getByRole("dialog", { name: "Playable Factory" });
       await dialog.getByLabel("Project name").fill(`Character ${Date.now()}`);
+      await dialog.getByLabel("Game template").selectOption("endless_runner");
       const mode = dialog.getByLabel("Player character");
       const submit = dialog.getByRole("button", { name: "Build and verify" });
       await mode.selectOption("prompt");
@@ -363,6 +379,7 @@ test.describe("UI: Dashboard Project Creation", () => {
       await submit.click();
       const body = (await requestPromise).postDataJSON();
       createdProjectIds.push(body.projectId);
+      expect(body.template).toBe("endless_runner");
       if (character === "upload") {
         expect(body.characterPrompt).toBeUndefined();
         expect(body.characterImage).not.toContain("data:");
