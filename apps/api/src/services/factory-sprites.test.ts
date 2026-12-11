@@ -87,6 +87,20 @@ describe("factory sprite preparation", () => {
     expect(isolatePhotoSubject).not.toHaveBeenCalled();
   });
 
+  it("removes a plain backdrop even when an RGBA photo contains slightly translucent pixels", async () => {
+    const pixels = Buffer.alloc(80 * 80 * 4, 255);
+    for (let y = 10; y < 70; y++) {
+      for (let x = 33; x < 47; x++) pixels.set([15, 200, 30, 255], (y * 80 + x) * 4);
+    }
+    const png = () => sharp(pixels, { raw: { width: 80, height: 80, channels: 4 } }).png().toBuffer();
+    const opaque = await generate(await png(), "brand_custom");
+    pixels[3] = 254;
+    const translucent = await generate(await png(), "brand_custom");
+    expect(translucent.spec.assets.playerSprite.hitbox).toEqual(opaque.spec.assets.playerSprite.hitbox);
+    expect(translucent.player).toEqual(opaque.player);
+    expect(isolatePhotoSubject).not.toHaveBeenCalled();
+  });
+
   it("preserves an upright cutout's feet, color and transparent interior across all six poses", async () => {
     const data = Buffer.alloc(16 * 32 * 4);
     // A hollow green character with two narrow legs. Any suit pixels would add a second color.

@@ -104,14 +104,15 @@ async function decodeUpload(source: Buffer): Promise<Raster> {
   }
 }
 
-function hasTransparency(image: Raster) {
-  for (let i = 3; i < image.data.length; i += 4) if (image.data[i] < 255) return true;
+// Alpha defines a cutout only when it actually excludes pixels from the collision silhouette.
+function hasClearPixels(image: Raster) {
+  for (let i = 3; i < image.data.length; i += 4) if (image.data[i] === 0) return true;
   return false;
 }
 
 async function readSubject(source: Buffer): Promise<Raster> {
   let image = await decodeUpload(source);
-  if (!hasTransparency(image)) {
+  if (!hasClearPixels(image)) {
     const preview = await rgba(raw(image).resize({ width: 384, height: 384, fit: "inside", withoutEnlargement: true }));
     const background = plainBackground(preview);
     if (background) {
@@ -126,7 +127,7 @@ async function readSubject(source: Buffer): Promise<Raster> {
       removePlainBackground(image, background);
     } else {
       image = await rgba(sharp(await isolatePhotoSubject(source), { limitInputPixels: MAX_PIXELS }));
-      if (!hasTransparency(image)) throw new InvalidSpriteError("Could not separate the subject from its background.");
+      if (!hasClearPixels(image)) throw new InvalidSpriteError("Could not separate the subject from its background.");
     }
   }
   // Crop before sampling, so even a small transparent sticker on a large canvas survives.

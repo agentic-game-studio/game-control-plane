@@ -62,10 +62,14 @@ window.installPlatformerTouch = function (notify, endless = false) {
     held.clear();
     update();
   }
+  function acceptsInput() {
+    return !document.hidden && window.studioPlayableAd?.visible !== false;
+  }
   for (const button of buttons) {
     const action = button.dataset.action;
     button.addEventListener("pointerdown", event => {
       event.preventDefault();
+      if (!acceptsInput()) return;
       button.setPointerCapture(event.pointerId);
       held.set(event.pointerId, action);
       update();
@@ -76,7 +80,7 @@ window.installPlatformerTouch = function (notify, endless = false) {
     button.addEventListener("lostpointercapture", release);
     // Keyboard and assistive activation may produce a click without any pointer.
     button.addEventListener("click", event => {
-      if (event.detail === 0 && (action === "jump" || action === "restart")) notify(action, 1);
+      if (event.detail === 0 && acceptsInput() && (action === "jump" || action === "restart")) notify(action, 1);
     });
     button.addEventListener("contextmenu", event => event.preventDefault());
   }

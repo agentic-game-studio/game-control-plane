@@ -60,6 +60,23 @@ export async function readFactoryPublication(runDir: string) {
   return receipt?.verified ? withQR(receipt.url) : undefined;
 }
 
+function canLoadResource(resource: string, headers: Headers) {
+  const contentType = headers.get("content-type")?.trim().toLowerCase();
+  if (resource === "/index.wasm") return contentType === "application/wasm";
+  const mime = contentType?.split(";", 1)[0].trim();
+  if (resource === "/") {
+    const disposition = headers.get("content-disposition")?.split(";", 1)[0].trim().toLowerCase();
+    return mime === "text/html" && (!disposition || disposition === "inline");
+  }
+  if (resource === "/index.js") {
+    if (/^(?:image|audio|video)\//.test(mime ?? "") || mime === "text/csv") return false;
+    if (headers.get("x-content-type-options")?.trim().toLowerCase() !== "nosniff") return true;
+    // With nosniff, the browser only executes a recognized JavaScript MIME type.
+    return /^(?:(?:application|text)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/.test(mime ?? "");
+  }
+  return true;
+}
+
 async function verifyPublishedBuild(receipt: Receipt, archive: string) {
   const wasm = createHash("sha256").setEncoding("hex");
   await pipeline(createReadStream(path.join(archive, "index.wasm.gz")), createGunzip(), wasm);
@@ -74,7 +91,7 @@ async function verifyPublishedBuild(receipt: Receipt, archive: string) {
     await Promise.all([...expected].map(async ([resource, digest]) => {
       try {
         const response = await fetch(receipt.url + resource, { signal: AbortSignal.timeout(15000), redirect: "error" });
-        if (!response.ok || !response.body || (resource === "/index.wasm" && !response.headers.get("content-type")?.startsWith("application/wasm"))) {
+        if (!response.ok || !response.body || !canLoadResource(resource, response.headers)) {
           await response.body?.cancel();
           return;
         }

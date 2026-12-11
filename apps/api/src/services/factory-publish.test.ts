@@ -25,7 +25,13 @@ async function writeSite(_: string, site: string) {
 
 function hostedFile(url: string) {
   const pathname = new URL(url).pathname as keyof typeof files;
-  return new Response(files[pathname], { headers: { "content-type": pathname === "/index.wasm" ? "application/wasm" : "text/plain" } });
+  const contentTypes = {
+    "/": "text/html; charset=utf-8",
+    "/index.js": "application/javascript",
+    "/index.pck": "application/octet-stream",
+    "/index.wasm": "application/wasm",
+  };
+  return new Response(files[pathname], { headers: { "content-type": contentTypes[pathname] } });
 }
 
 const dirs: string[] = [];
@@ -91,3 +97,41 @@ it("resumes an accepted deployment after interrupted local archival without depl
   expect(await readFile(cli + ".calls", "utf8")).toBe("called\n");
   expect(exportVerifiedWeb).toHaveBeenCalledTimes(1);
 });
+
+it("waits for a navigable page and executable loader before issuing the QR", async () => {
+  const run = await mkdtemp(path.join(tmpdir(), "factory-publish-mime-"));
+  dirs.push(run);
+  const cli = path.join(run, "wrangler");
+  const url = "https://abc123ef.factory-test.pages.dev";
+  await writeFile(cli, `#!/bin/sh\necho '${url}'\n`, { mode: 0o700 });
+  vi.stubEnv("CLOUDFLARE_PAGES_PROJECT", "factory-test");
+  vi.stubEnv("WRANGLER_BIN", cli);
+  vi.mocked(exportVerifiedWeb).mockImplementation(writeSite);
+  const pageHeaders: Record<string, string>[] = [
+    { "content-type": "text/plain" },
+    { "content-type": "text/html", "content-disposition": "attachment; filename=index.html" },
+  ];
+  let pageRequests = 0;
+  let scriptRequests = 0;
+  let wasmRequests = 0;
+  vi.stubGlobal("fetch", async (address: string) => {
+    const resource = new URL(address).pathname;
+    if (resource === "/") {
+      const headers = pageHeaders[pageRequests++];
+      if (headers) return new Response(files["/"], { headers });
+    }
+    if (resource === "/index.js" && ++scriptRequests === 1) {
+      return new Response(files["/index.js"], { headers: { "content-type": "text/plain", "x-content-type-options": "nosniff" } });
+    }
+    if (resource === "/index.wasm" && ++wasmRequests === 1) {
+      return new Response(files[resource], { headers: { "content-type": "application/wasm; charset=utf-8" } });
+    }
+    return hostedFile(address);
+  });
+
+  expect((await publishFactoryRun(run, "godot")).url).toBe(url);
+  expect(pageRequests).toBe(3);
+  expect(scriptRequests).toBe(2);
+  expect(wasmRequests).toBe(2);
+  expect((await readFactoryPublication(run))?.url).toBe(url);
+}, 12_000);
