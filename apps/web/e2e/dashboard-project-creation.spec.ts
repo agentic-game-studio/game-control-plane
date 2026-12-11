@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import fs from "fs";
 import path from "path";
-import os from "os";
+import { workspaceDir } from "./workspace";
 
 /**
  * E2E tests for dashboard project creation with workspace path support.
@@ -50,7 +50,7 @@ test.describe("API: Path Validation", () => {
   test("returns valid for existing directory", async ({ request }) => {
     const resp = await request.post(`${BASE_URL}/api/dashboard/validate-path`, {
       headers: { "x-api-key": API_KEY },
-      data: { path: "/tmp" },
+      data: { path: workspaceDir },
     });
     expect(resp.ok()).toBe(true);
     const result = await resp.json();
@@ -58,7 +58,7 @@ test.describe("API: Path Validation", () => {
     expect(result.data.valid).toBe(true);
     expect(result.data.exists).toBe(true);
     expect(result.data.isDirectory).toBe(true);
-    expect(result.data.resolved).toBe("/tmp");
+    expect(result.data.resolved).toBe(workspaceDir);
   });
 
   test("returns invalid for non-existent directory", async ({ request }) => {
@@ -145,7 +145,7 @@ test.describe("API: Project Creation Validation", () => {
   });
 
   test("creates project with valid absolute workspace path", async ({ request }) => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-abs-"));
+    const tmpDir = fs.mkdtempSync(path.join(workspaceDir, "e2e-abs-"));
     try {
       const response = await request.post(`${BASE_URL}/api/dashboard/projects`, {
         headers: { "x-api-key": API_KEY },
@@ -205,7 +205,7 @@ test.describe("UI: Dashboard Project Creation", () => {
   });
 
   test("can create a project with absolute workspace path via UI", async ({ page, request }) => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-ui-abs-"));
+    const tmpDir = fs.mkdtempSync(path.join(workspaceDir, "e2e-ui-abs-"));
 
     try {
       // Click + NEW_PROJ button
@@ -219,8 +219,7 @@ test.describe("UI: Dashboard Project Creation", () => {
       // Click CHECK to validate the path
       await page.click('button:has-text("CHECK")');
 
-      // Wait for validation to complete (green border or just wait)
-      await page.waitForTimeout(2000);
+      await expect(page.locator(".fixed.z-50").getByText(tmpDir, { exact: true })).toBeVisible();
 
       // Submit
       await page.locator('.fixed.z-50 button:has-text("CREATE")').click();
