@@ -2,6 +2,8 @@
 
 Studio_OS turns a validated level specification into an editable Godot 4 platformer. New projects start in the Playable Factory. The Board Room remains available for agent-led production.
 
+[Milestone 6 verification — photo upload, mobile QR, and both ZIP downloads](docs/verification/milestone-6/README.md)
+
 ## Run the Playable Factory
 
 From the studio dashboard, choose **New Project**, pick a theme and a player character, and select **Build and verify**. Enable the repair demonstration to see the bot miss a jump, inspect the recorded geometry change, and see whether the next playthrough reaches the goal.
