@@ -216,45 +216,44 @@ export class MCPBridge {
   }
 
   private sendInitializeHandshake(): Promise<unknown> {
-    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
-    const id = randomUUID();
-    const timer = setTimeout(
-      () => reject(new Error("MCP initialize handshake timed out after 5s")),
-      5000,
-    );
+    return new Promise<unknown>((resolve, reject) => {
+      const id = randomUUID();
+      const timer = setTimeout(
+        () => reject(new Error("MCP initialize handshake timed out after 5s")),
+        5000,
+      );
 
-    this.pendingRequests.set(id, {
-      resolve: (val) => {
+      this.pendingRequests.set(id, {
+        resolve: (val) => {
+          clearTimeout(timer);
+          resolve(val);
+        },
+        reject: (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+        timeout: timer,
+      });
+
+      const initRequest = {
+        jsonrpc: "2.0" as const,
+        id,
+        method: "initialize",
+        params: {
+          protocolVersion: "2024-11-05",
+          capabilities: {},
+          clientInfo: { name: "game-control-plane", version: "0.1.0" },
+        },
+      };
+
+      try {
+        this.process?.stdin?.write(JSON.stringify(initRequest) + "\n");
+      } catch (writeErr) {
         clearTimeout(timer);
-        resolve(val);
-      },
-      reject: (err) => {
-        clearTimeout(timer);
-        reject(err);
-      },
-      timeout: timer,
+        this.pendingRequests.delete(id);
+        reject(writeErr instanceof Error ? writeErr : new Error(String(writeErr)));
+      }
     });
-
-    const initRequest = {
-      jsonrpc: "2.0" as const,
-      id,
-      method: "initialize",
-      params: {
-        protocolVersion: "2024-11-05",
-        capabilities: {},
-        clientInfo: { name: "game-control-plane", version: "0.1.0" },
-      },
-    };
-
-    try {
-      this.process?.stdin?.write(JSON.stringify(initRequest) + "\n");
-    } catch (writeErr) {
-      clearTimeout(timer);
-      this.pendingRequests.delete(id);
-      reject(writeErr instanceof Error ? writeErr : new Error(String(writeErr)));
-    }
-
-    return promise;
   }
 
   private processStdout(): void {
@@ -320,46 +319,45 @@ export class MCPBridge {
       `Sending MCP request: ${method}`,
     );
 
-    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
-    const timeout = setTimeout(() => {
-      this.pendingRequests.delete(id);
-      try {
-        const cancelNotification = {
-          jsonrpc: "2.0",
-          method: "notifications/cancelled",
-          params: { id, reason: "client timeout" },
-        };
-        this.process!.stdin!.write(JSON.stringify(cancelNotification) + "\n");
-      } catch (cancelErr) {
-        logger.warn(
-          {
-            event: "mcp_cancel_write_failed",
-            method,
-            id,
-            err: cancelErr instanceof Error ? cancelErr.message : String(cancelErr),
-            projectId: this.projectId,
-          },
-          "Failed to send MCP cancel notification",
+    return new Promise<unknown>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        this.pendingRequests.delete(id);
+        try {
+          const cancelNotification = {
+            jsonrpc: "2.0",
+            method: "notifications/cancelled",
+            params: { id, reason: "client timeout" },
+          };
+          this.process!.stdin!.write(JSON.stringify(cancelNotification) + "\n");
+        } catch (cancelErr) {
+          logger.warn(
+            {
+              event: "mcp_cancel_write_failed",
+              method,
+              id,
+              err: cancelErr instanceof Error ? cancelErr.message : String(cancelErr),
+              projectId: this.projectId,
+            },
+            "Failed to send MCP cancel notification",
+          );
+        }
+        logger.error(
+          { event: "mcp_timeout", method, id, projectId: this.projectId },
+          `MCP request timed out: ${method}`,
         );
+        reject(new Error(`Request '${method}' timed out after ${this.timeout}ms`));
+      }, this.timeout);
+
+      this.pendingRequests.set(id, { resolve, reject, timeout });
+
+      try {
+        this.process!.stdin!.write(JSON.stringify(request) + "\n");
+      } catch (err) {
+        clearTimeout(timeout);
+        this.pendingRequests.delete(id);
+        reject(err instanceof Error ? err : new Error(String(err)));
       }
-      logger.error(
-        { event: "mcp_timeout", method, id, projectId: this.projectId },
-        `MCP request timed out: ${method}`,
-      );
-      reject(new Error(`Request '${method}' timed out after ${this.timeout}ms`));
-    }, this.timeout);
-
-    this.pendingRequests.set(id, { resolve, reject, timeout });
-
-    try {
-      this.process!.stdin!.write(JSON.stringify(request) + "\n");
-    } catch (err) {
-      clearTimeout(timeout);
-      this.pendingRequests.delete(id);
-      reject(err instanceof Error ? err : new Error(String(err)));
-    }
-
-    return promise;
+    });
   }
 
   /**

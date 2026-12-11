@@ -31,27 +31,26 @@ interface CommandResult {
 }
 
 function runCommand(command: string, args: string[], cwd: string): Promise<CommandResult> {
-  const { promise, resolve } = Promise.withResolvers<CommandResult>();
-  const proc = spawn(command, args, { cwd });
-  let output = "";
+  return new Promise<CommandResult>((resolve) => {
+    const proc = spawn(command, args, { cwd });
+    let output = "";
 
-  proc.stdout?.on("data", (data: Buffer) => {
-    output += data.toString("utf8");
+    proc.stdout?.on("data", (data: Buffer) => {
+      output += data.toString("utf8");
+    });
+
+    proc.stderr?.on("data", (data: Buffer) => {
+      output += data.toString("utf8");
+    });
+
+    proc.on("error", (err: Error) => {
+      resolve({ ok: false, output: err.message });
+    });
+
+    proc.on("close", (code: number | null) => {
+      resolve({ ok: code === 0, output });
+    });
   });
-
-  proc.stderr?.on("data", (data: Buffer) => {
-    output += data.toString("utf8");
-  });
-
-  proc.on("error", (err: Error) => {
-    resolve({ ok: false, output: err.message });
-  });
-
-  proc.on("close", (code: number | null) => {
-    resolve({ ok: code === 0, output });
-  });
-
-  return promise;
 }
 
 export class PhaserEngineAdapter implements EngineAdapter {
