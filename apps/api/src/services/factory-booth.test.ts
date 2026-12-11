@@ -179,8 +179,43 @@ it("admits the same visitor after a failed checkpoint write and keeps already ad
     await vi.waitFor(async () => expect((await readBooth()).phase).toBe("failed"));
     vi.resetModules();
     const rebooted = await import("./factory-booth.js");
-    expect(await rebooted.startBooth(request)).toMatchObject({ phase: "failed", requestId: nextId });
+    expect(await rebooted.startBooth(request)).toMatchObject({ phase: "failed", requestId: nextId, error: "Upload a PNG or JPEG image." });
   } finally {
+    vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(!process.env.GODOT_BIN && !installed)("restores the last failed Godot playtest and its screenshot without offering publication", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "factory-booth-qa-failure-"));
+  vi.stubEnv("DATA_DIR", path.join(dir, "data"));
+  vi.stubEnv("WORKSPACE_DIR", path.join(dir, "workspace"));
+  vi.stubEnv("API_SECRET", "booth-test-api-secret");
+  vi.stubEnv("ZAI_API_KEY", "test");
+  vi.resetModules();
+  try {
+    const factory = await import("./factory.js");
+    const { gameSpecSchema } = await import("@game-studio/config");
+    const compile = factory.compileAndVerify;
+    vi.spyOn(factory, "compileAndVerify").mockImplementationOnce((input, ...args) => {
+      const spec = gameSpecSchema.parse(input);
+      spec.qaConfig.maxPlaytestSeconds = 1;
+      return compile(spec, ...args);
+    });
+    const booth = await import("./factory-booth.js");
+    const requestId = "500d66dd-e7b3-4550-86c7-1dcfbb6eff59";
+    await booth.startBooth({ theme: "space", share: true, injectDemoBug: false, requestId });
+    await vi.waitFor(async () => expect((await booth.readBooth()).phase).toBe("failed"), { timeout: 30_000 });
+    const before = await booth.readBooth();
+    expect(before.attempts[0].report.failureType).toBe("TIMEOUT");
+    expect(before.failureFrames["1"]).toMatch(/^data:image\/png;base64,iVBOR/);
+    vi.resetModules();
+    const restored = await (await import("./factory-booth.js")).readBooth();
+    expect(restored).toMatchObject({ phase: "failed", active: null, requestId, attempts: [{ report: before.attempts[0].report }],
+      error: before.error, failureFrames: before.failureFrames });
+    expect(restored.pendingRunId).toBeUndefined();
+  } finally {
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
   }

@@ -62,6 +62,21 @@ describe.skipIf(!process.env.GODOT_BIN && !installed)("Godot platformer factory"
     expect(run.attempts[1].report.telemetrySummary).toMatch(/Completed 2 runner laps/);
   });
 
+  it("repairs a gap to a raised landing only when its height is reachable", async () => {
+    const spec = createPlatformerSpec("raised-landing", true);
+    spec.level.platforms[1].y = 280;
+    const repaired = await verify(spec);
+    expect(repaired.attempts.map(row => row.report.passed)).toEqual([false, true]);
+    expect(repaired.attempts[0].patch).toMatchObject({ path: "/level/platforms/0/width", before: 120, value: 370 });
+
+    spec.level.platforms[1].y = 200;
+    const unreachable = await verify(spec);
+    expect(unreachable.passed).toBe(false);
+    expect(unreachable.attempts).toHaveLength(1);
+    expect(unreachable.attempts[0].report.failureType).toBe("UNREACHABLE_GAP");
+    expect(unreachable.attempts[0].patch).toBeUndefined();
+  });
+
   it("runs past an early goal marker and jumps the gap between consecutive laps", async () => {
     const spec = createFactorySpec("runner-seam", false, "space", "endless_runner");
     spec.level.goalPoint.x = 150;

@@ -34,9 +34,16 @@ function repairGap(spec: GameSpecIR, report: QAFailureReport): FactoryAttempt["p
   const left = platforms[index];
   const acrossSeam = spec.template === "endless_runner" && index === platforms.length - 1;
   const right = platforms[acrossSeam ? 0 : index + 1];
-  if (!left || !right || right.id !== to || left.y !== right.y || left.type !== "solid" || right.type !== "solid") return;
+  if (!left || !right || right.id !== to || left.type !== "solid" || right.type !== "solid") return;
+  const { gravity, jumpVelocity, playerSpeed } = spec.physics;
+  const rise = left.y - right.y;
+  const discriminant = jumpVelocity ** 2 - 2 * gravity * rise;
+  if (discriminant < 0) return;
+  // The descending crossing of the landing height determines the usable horizontal range.
+  const flightSeconds = (-jumpVelocity + Math.sqrt(discriminant)) / gravity;
+  const jumpRange = Math.floor(playerSpeed * flightSeconds);
   const landingX = right.x + (acrossSeam ? spec.level.widthPx : 0);
-  const width = Math.min(spec.level.widthPx - left.x, Math.floor(landingX - left.x - spec.physics.maxJumpDistancePx * 0.65));
+  const width = Math.min(spec.level.widthPx - left.x, Math.floor(landingX - left.x - jumpRange * 0.65));
   if (width <= left.width) return;
   const before = left.width;
   left.width = width;

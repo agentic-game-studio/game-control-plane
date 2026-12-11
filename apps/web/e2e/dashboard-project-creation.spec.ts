@@ -212,7 +212,7 @@ test.describe("UI: Dashboard Project Creation", () => {
     await page.waitForSelector("text=ACTIVE_DIRECTORIES", { timeout: 15_000 });
   });
 
-  test("shows both Godot frames from the repair comparison after reload", async ({ page }) => {
+  test("restores repair frames and switches downloads when another build finishes", async ({ page, request }) => {
     test.skip(!process.env.GODOT_BIN, "Set GODOT_BIN to run the native compiler in this browser test.");
     await page.getByRole("button", { name: /NEW_PROJ/ }).click();
     const dialog = page.getByRole("dialog", { name: "Playable Factory" });
@@ -241,6 +241,19 @@ test.describe("UI: Dashboard Project Creation", () => {
     await page.reload();
     await expect(frame).toHaveAttribute("src", expected);
     await expect(repair).toHaveAttribute("src", expectedRepair);
+
+    const response2 = await request.post(`${BASE_URL}/api/factory/runs`, {
+      headers: { "x-api-key": API_KEY },
+      data: { projectId: run.projectId, template: "endless_runner" },
+    });
+    expect(response2.status()).toBe(201);
+    const { data: nextRun } = await response2.json();
+    const evidence = page.getByRole("region", { name: "Factory run result" });
+    await expect(evidence.getByText(nextRun.projectPath, { exact: true })).toBeVisible();
+    await expect(repair).toHaveCount(0);
+    const download = page.waitForResponse(`**/runs/${run.projectId}/${nextRun.runId}/downloads/godot`);
+    await evidence.getByRole("button", { name: "Download editable Godot project ZIP" }).click();
+    expect((await download).status()).toBe(200);
   });
 
   for (const verified of [true, false]) {

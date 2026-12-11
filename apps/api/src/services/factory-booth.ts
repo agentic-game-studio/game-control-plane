@@ -39,6 +39,7 @@ const checkpoint = z.object({
   demo: z.boolean().optional(),
   building: z.object({ requestId: boothRequestIdSchema.optional() }).optional(),
   pending: visitor.optional(),
+  failed: z.object({ requestId: boothRequestIdSchema.optional(), runId: boothRetrySchema.shape.runId.optional(), error: z.string() }).optional(),
 });
 const activeFile = "factory-booth-active.json";
 const projectId = "ces-booth";
@@ -73,11 +74,11 @@ const attemptsSchema = z.array(z.object({
   }).optional(),
 })).min(1).max(4);
 
-async function restoreEvidence(runId: string) {
+async function restoreEvidence(runId: string, passed: boolean) {
   try {
     const runDir = path.join(await factoryRunsDirectory(projectId), runId);
     const manifest = JSON.parse(await readFile(resolveProjectWorkspace(path.join(runDir, "result.json")), "utf8"));
-    if (manifest.projectId !== projectId || manifest.runId !== runId || manifest.passed !== true) return;
+    if (manifest.projectId !== projectId || manifest.runId !== runId || manifest.passed !== passed) return;
     const attempts = attemptsSchema.parse(manifest.attempts);
     const [failureFrames, repairFrames] = await Promise.all([
       readFactoryFrames(runDir, attempts, "qa_failure_frame.png"),
@@ -92,13 +93,12 @@ async function restoreEvidence(runId: string) {
 export async function readBooth(): Promise<BoothState> {
   initialized ??= getOrCreateData<unknown>(activeFile, () => null).then(async value => {
     // Older installations saved the active publication directly.
-    const { active, pending, building, demo } = checkpoint.or(
+    const { active, pending, building, failed, demo } = checkpoint.or(
       activeSchema.transform((active): z.infer<typeof checkpoint> => ({ active })),
     ).parse(value);
     state = { ...state, demo: demo ?? false };
-    const verifiedRun = building ? undefined : pending ?? active;
-    if (verifiedRun) await restoreEvidence(verifiedRun.runId);
     if (pending) {
+      await restoreEvidence(pending.runId, true);
       state = { ...state, phase: "failed", active, requestId: pending.requestId, pendingRunId: pending.runId,
         error: "Publication was interrupted. Retry to recover this game." };
       try {
@@ -108,10 +108,14 @@ export async function readBooth(): Promise<BoothState> {
       } catch (error) {
         logger.error({ err: error, runId: pending.runId }, "Could not restore booth publication");
       }
+    } else if (failed) {
+      if (failed.runId) await restoreEvidence(failed.runId, false);
+      state = { ...state, phase: "failed", active, requestId: failed.requestId, error: failed.error };
     } else if (building) {
       state = { ...state, phase: "failed", active, requestId: building.requestId,
         error: "This game did not finish verification. Select your photo again if you used one, then start a new build." };
     } else if (active) {
+      await restoreEvidence(active.runId, true);
       state = { ...state, phase: "ready", active, requestId: active.requestId };
     }
   }).catch(error => {
@@ -141,7 +145,7 @@ async function buildBooth(request: BoothRequest) {
       broadcastEvent({ type: "booth:attempt" });
     });
   if (!result.passed) {
-    state = { ...state, phase: "failed", error: "Godot could not verify this level." };
+    await failBuild("Godot could not verify this level.", result.runId);
     return;
   }
   const pending = { runId: result.runId, requestId };
@@ -165,12 +169,23 @@ async function publishBooth(pending: z.infer<typeof visitor>) {
   await activate({ ...pending, ...publication });
 }
 
+async function failBuild(error: string, runId?: string) {
+  const { active, demo, requestId } = state;
+  try {
+    await writeData(activeFile, { active, demo, failed: { requestId, runId, error } });
+  } catch (cause) {
+    logger.error({ err: cause, runId }, "Could not checkpoint failed booth build");
+  }
+  state = { ...state, phase: "failed", error };
+}
+
 function runInBackground(operation: Promise<void>) {
-  void operation.catch(error => {
+  void operation.catch(async error => {
     logger.error({ err: error }, "Booth run failed");
     const message = error instanceof InvalidSpriteError || error instanceof PhotoSegmentationError || error instanceof FactoryPublishError || error instanceof CharacterProviderError
       ? error.message : "The booth run failed. Check the API log for details.";
-    state = { ...state, phase: "failed", error: message };
+    if (state.pendingRunId) state = { ...state, phase: "failed", error: message };
+    else await failBuild(message);
   }).finally(() => { busy = false; });
 }
 
