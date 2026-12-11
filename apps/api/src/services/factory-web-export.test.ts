@@ -9,7 +9,7 @@ import { afterEach, expect, it } from "vitest";
 import { unzipSync } from "fflate";
 import sharp from "sharp";
 import { compileAndVerify, godotExecutable } from "./factory.js";
-import { exportFactoryArchive, exportVerifiedWeb } from "./factory-web-export.js";
+import { checkAdSize, exportFactoryArchive, exportVerifiedWeb } from "./factory-web-export.js";
 
 const template = fileURLToPath(new URL("../../../../templates/platformer_2d", import.meta.url));
 const binary = godotExecutable(process.env.GODOT_BIN);
@@ -118,4 +118,33 @@ it.skipIf(!hasGodot)("packages the verified level and editable sources without w
   ].sort());
   expect(Buffer.from(files["Main.gd"])).toEqual(await fs.readFile(path.join(template, "Main.gd")));
   expect(JSON.parse(Buffer.from(files["level_spec.json"]).toString())).toEqual(spec);
+});
+
+it("enforces the decimal ad ZIP limit and requires an HTTPS click destination", async () => {
+  expect(() => checkAdSize(4_999_999)).not.toThrow();
+  expect(() => checkAdSize(5_000_000)).toThrow(/5,000,000/);
+  for (const url of [undefined, "javascript:alert(1)", "https://user:password@example.org"]) {
+    await expect(exportFactoryArchive("unused", "unused", "mraid", url)).rejects.toThrow(/HTTPS click-through/);
+  }
+});
+
+it.skipIf(!hasGodot || !process.env.GODOT_WEB_TEMPLATE)("packages the host bridge reference and encoded click URL, or rejects an oversized runtime", async () => {
+  const { run } = await fixture();
+  const destination = "https://example.org/game?campaign=beta&creative=$&";
+  let archive: Buffer;
+  try {
+    archive = await exportFactoryArchive(run, binary, "mraid", destination);
+  } catch (error) {
+    // CI can run with the larger stock Godot template.
+    expect(error).toMatchObject({ status: 422, message: expect.stringMatching(/MRAID ZIP is \d+ bytes/) });
+    return;
+  }
+  expect(archive.length).toBeLessThan(5_000_000);
+  const files = unzipSync(archive);
+  expect(files["mraid.js"]).toBeUndefined();
+  const html = Buffer.from(files["index.html"]).toString();
+  expect(html).toContain('<script src="mraid.js"></script>');
+  expect(html).toContain(JSON.stringify(destination));
+  expect(html).toContain("GODOT_THREADS_ENABLED = false");
+  expect(files["index.pck"].length).toBeGreaterThan(0);
 });

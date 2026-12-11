@@ -11,13 +11,15 @@ function RunEvidence({ result }: { result: FactoryRunResult }) {
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState("");
 
-  const [downloading, setDownloading] = useState<"html5" | "godot" | null>(null);
+  const [downloading, setDownloading] = useState<"html5" | "godot" | "mraid" | null>(null);
   const [downloadError, setDownloadError] = useState("");
-  async function download(format: "html5" | "godot") {
+  const [clickUrl, setClickUrl] = useState(result.publication?.url ?? "");
+  async function download(format: "html5" | "godot" | "mraid") {
     setDownloading(format);
     setDownloadError("");
     try {
-      const blob = await apiDownload(`/api/factory/runs/${encodeURIComponent(result.projectId)}/${encodeURIComponent(result.runId)}/downloads/${format}`);
+      const query = format === "mraid" ? "?" + new URLSearchParams({ clickUrl }) : "";
+      const blob = await apiDownload(`/api/factory/runs/${encodeURIComponent(result.projectId)}/${encodeURIComponent(result.runId)}/downloads/${format}${query}`);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -68,6 +70,17 @@ function RunEvidence({ result }: { result: FactoryRunResult }) {
               {downloading === format ? "Preparing download…" : format === "html5" ? "Download HTML5 ZIP" : "Download editable Godot project ZIP"}
             </button>
           ))}
+        </div>
+      )}
+      {result.passed && (
+        <div className="flex flex-wrap items-end gap-3 text-sm">
+          <label>Ad click-through URL
+            <input type="url" placeholder="https://" value={clickUrl}
+              onChange={event => setClickUrl(event.target.value)} className="block border border-black p-2" />
+          </label>
+          <button type="button" className="underline" disabled={downloading !== null || !clickUrl.startsWith("https://")} onClick={() => download("mraid")}>
+            {downloading === "mraid" ? "Preparing ad…" : "Download MRAID ad ZIP"}
+          </button>
         </div>
       )}
       {downloadError && <p role="alert" className="text-red-800">{downloadError}</p>}

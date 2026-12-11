@@ -30,6 +30,8 @@ var miss_position: Vector2
 var status_label: Label
 var touch_controls: JavaScriptObject
 var touch_callback: JavaScriptObject
+var ad_host: JavaScriptObject
+var visibility_callback: JavaScriptObject
 var touch_direction := 0.0
 var touch_jump := false
 var touch_restart := false
@@ -80,6 +82,10 @@ func _ready() -> void:
 		status_label.text = "← →  Move       Space / ↑  Jump       Reach the flag"
 		add_child(status_label)
 		if OS.has_feature("web"):
+			if JavaScriptBridge.eval("typeof window.studioPlayableAd === 'object'"):
+				ad_host = JavaScriptBridge.get_interface("studioPlayableAd")
+				visibility_callback = JavaScriptBridge.create_callback(_on_ad_visibility)
+				ad_host.onVisibility(visibility_callback)
 			JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web-touch.js"), true)
 			touch_callback = JavaScriptBridge.create_callback(_on_touch)
 			touch_controls = JavaScriptBridge.get_interface("window").installPlatformerTouch(touch_callback)
@@ -93,7 +99,16 @@ func _on_touch(arguments: Array) -> void:
 		"jump": touch_jump = true
 		"restart": touch_restart = true
 
+func _on_ad_visibility(arguments: Array) -> void:
+	get_tree().paused = not bool(arguments[0])
+	if get_tree().paused:
+		touch_direction = 0.0
+		touch_jump = false
+		touch_restart = false
+
 func _exit_tree() -> void:
+	if ad_host != null:
+		ad_host.clearVisibilityListener()
 	if touch_controls != null:
 		touch_controls.destroy()
 

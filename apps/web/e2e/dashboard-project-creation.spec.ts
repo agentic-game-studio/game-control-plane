@@ -239,6 +239,8 @@ test.describe("UI: Dashboard Project Creation", () => {
         await route.fulfill({ json: { success: true, data: result } });
       });
       await page.route("**/api/factory/runs/*/*/downloads/*", async route => {
+        const url = new URL(route.request().url());
+        if (url.pathname.endsWith("/mraid")) expect(url.searchParams.get("clickUrl")).toBe(publishedGame.url);
         expect(route.request().headers()["x-api-key"]).toBe(API_KEY);
         await route.fulfill({ contentType: "application/zip", body: Buffer.from("test archive") });
       });
@@ -267,7 +269,8 @@ test.describe("UI: Dashboard Project Creation", () => {
       const publishButton = dialog.getByRole("button", { name: "Publish game to Cloudflare" });
       if (verified) {
         await expect(dialog.getByText(/Moved the goal/)).toBeVisible();
-        for (const [format, label] of [["html5", "Download HTML5 ZIP"], ["godot", "Download editable Godot project ZIP"]]) {
+        await dialog.getByLabel("Ad click-through URL").fill(publishedGame.url);
+        for (const [format, label] of [["html5", "Download HTML5 ZIP"], ["godot", "Download editable Godot project ZIP"], ["mraid", "Download MRAID ad ZIP"]]) {
           const pending = page.waitForEvent("download");
           await dialog.getByRole("button", { name: label }).click();
           const file = await pending;

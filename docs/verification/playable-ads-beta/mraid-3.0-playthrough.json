@@ -1,0 +1,41 @@
+{
+  "url": "http://127.0.0.1:19624/",
+  "status": "Goal reached! 0 points. Tap Restart to play again.",
+  "steps": [
+    {
+      "cx": 53,
+      "row": 258,
+      "edge": 334,
+      "dist": 281,
+      "state": "Hold an arrow to move. Tap Jump to clear gaps."
+    },
+    {
+      "cx": 215,
+      "row": 258,
+      "edge": 331,
+      "dist": 116,
+      "state": "Hold an arrow to move. Tap Jump to clear gaps."
+    },
+    {
+      "cx": 215,
+      "row": 258,
+      "edge": 261,
+      "dist": 46,
+      "state": "Hold an arrow to move. Tap Jump to clear gaps."
+    },
+    {
+      "cx": 215,
+      "row": 258,
+      "edge": 339,
+      "dist": 124,
+      "state": "Hold an arrow to move. Tap Jump to clear gaps."
+    },
+    {
+      "cx": 215,
+      "row": 258,
+      "edge": 260,
+      "dist": 45,
+      "state": "Hold an arrow to move. Tap Jump to clear gaps."
+    }
+  ]
+}

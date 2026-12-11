@@ -8,7 +8,7 @@ import { loadConfig } from "../config.js";
 import { broadcastEvent, readData, updateData } from "../services/data-store.js";
 import { compileAndVerify, godotExecutable } from "../services/factory.js";
 import { characterImageSchema, characterPromptSchema, CharacterProviderError, generateFactoryCharacter } from "../services/factory-character.js";
-import { exportFactoryArchive } from "../services/factory-web-export.js";
+import { AdPackageError, exportFactoryArchive } from "../services/factory-web-export.js";
 import { FactoryPublishError, publishFactoryRun, readFactoryPublication } from "../services/factory-publish.js";
 import { PhotoSegmentationError } from "../services/factory-photo.js";
 import { InvalidSpriteError } from "../services/factory-sprites.js";
@@ -141,15 +141,17 @@ factoryRouter.post("/runs/:id/:runId/publish", verifiedRun, async (_req, res, ne
 
 factoryRouter.get("/runs/:id/:runId/downloads/:format", verifiedRun, async (req, res, next) => {
   const format = req.params.format;
-  if (format !== "html5" && format !== "godot") {
+  if (format !== "html5" && format !== "godot" && format !== "mraid") {
     res.status(404).json({ success: false, error: "Unknown download format." });
     return;
   }
   try {
-    const archive = await exportFactoryArchive(res.locals.factoryRunDir, godotExecutable(loadConfig().GODOT_BIN), format);
+    const archive = await exportFactoryArchive(res.locals.factoryRunDir, godotExecutable(loadConfig().GODOT_BIN), format,
+      typeof req.query.clickUrl === "string" ? req.query.clickUrl : undefined);
     res.attachment(`${req.params.id}-${format}.zip`).send(archive);
   } catch (error) {
-    next(error);
+    if (error instanceof AdPackageError) res.status(error.status).json({ success: false, error: error.message });
+    else next(error);
   }
 });
 

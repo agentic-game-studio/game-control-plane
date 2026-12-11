@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Playable platformer</title>
+  <script src="mraid.js"></script>
+  <style>
+    html, body, canvas { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #172936; }
+    #message, #offer { position: absolute; color: white; font: 600 16px system-ui; }
+    #message { top: 42%; width: 100%; text-align: center; }
+    #offer { z-index: 3; right: max(12px, env(safe-area-inset-right)); top: calc(64px + env(safe-area-inset-top));
+      padding: 12px; border: 2px solid white; border-radius: 6px; background: #193140; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="Platformer game"></canvas>
+  <p id="message" role="status">Waiting for the ad host…</p>
+  <button id="offer" type="button" hidden>Learn more</button>
+  <script src="$GODOT_URL"></script>
+  <script>
+    const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+    const destination = __CLICK_URL__;
+    const host = window.mraid;
+    const offer = document.getElementById("offer");
+    const message = document.getElementById("message");
+    let exposed = false;
+    let started = false;
+    let loaded = false;
+    let ready = false;
+    let listener;
+    const ad = window.studioPlayableAd = {
+      visible: false,
+      onVisibility(callback) { listener = callback; callback(ad.visible); },
+      clearVisibilityListener() { listener = undefined; }
+    };
+
+    function update() {
+      ad.visible = ready && exposed && !document.hidden && host.getState() !== "hidden";
+      if (listener) listener(ad.visible);
+      if (!ad.visible) window.dispatchEvent(new Event("platformer-ad-hidden"));
+      offer.hidden = !loaded || !ad.visible;
+      if (!started && ad.visible) {
+        started = true;
+        message.textContent = "Loading game…";
+        const engine = new Engine($GODOT_CONFIG);
+        engine.startGame({ canvas: document.getElementById("canvas") }).then(() => {
+          loaded = true;
+          message.hidden = true;
+          update();
+        }).catch(() => { message.textContent = "The game could not load."; });
+      }
+    }
+
+    function initialize() {
+      if (ready) return;
+      const version = host.getVersion();
+      if (version !== "2.0" && version !== "3.0") {
+        message.textContent = "This ad requires MRAID 2.0 or 3.0.";
+        return;
+      }
+      ready = true;
+      host.addEventListener("stateChange", update);
+      if (version === "3.0") {
+        host.addEventListener("exposureChange", percent => { exposed = percent > 0; update(); });
+      } else {
+        host.addEventListener("viewableChange", value => { exposed = value; update(); });
+        exposed = host.isViewable();
+      }
+      document.addEventListener("visibilitychange", update);
+      update();
+    }
+
+    offer.addEventListener("click", event => {
+      if (event.isTrusted && loaded && ad.visible) host.open(destination);
+    });
+    if (!host) message.textContent = "Open this playable in an MRAID ad host.";
+    else if (host.getState() === "loading") host.addEventListener("ready", initialize);
+    else initialize();
+  </script>
+</body>
+</html>

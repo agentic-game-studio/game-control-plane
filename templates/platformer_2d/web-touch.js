@@ -74,11 +74,13 @@ window.installPlatformerTouch = function (notify) {
     });
     button.addEventListener("contextmenu", event => event.preventDefault());
   }
+  window.addEventListener("platformer-ad-hidden", reset);
   window.addEventListener("blur", reset);
   document.addEventListener("visibilitychange", reset);
   return {
     finish(message) { root.querySelector('[role="status"]').textContent = message; },
     destroy() {
+      window.removeEventListener("platformer-ad-hidden", reset);
       window.removeEventListener("blur", reset);
       document.removeEventListener("visibilitychange", reset);
       host.remove();

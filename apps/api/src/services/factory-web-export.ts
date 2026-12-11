@@ -120,7 +120,24 @@ const wasmWorker = `export default {
 };
 `;
 
-type WebExportFormat = "static" | "pages";
+type WebExportFormat = "static" | "pages" | "mraid";
+
+export class AdPackageError extends Error {
+  constructor(readonly status: 400 | 422, message: string) { super(message); }
+}
+
+function clickDestination(value?: string) {
+  const url = value && URL.canParse(value) ? new URL(value) : null;
+  if (!url || url.protocol !== "https:" || url.username || url.password) {
+    throw new AdPackageError(400, "Enter an HTTPS click-through URL without credentials.");
+  }
+  return url.href;
+}
+
+export function checkAdSize(bytes: number) {
+  if (bytes >= 5_000_000) throw new AdPackageError(422,
+    `MRAID ZIP is ${bytes} bytes. Use the compact Web template to stay below 5,000,000 bytes.`);
+}
 
 async function prepareWebAssets(output: string, format: WebExportFormat) {
   const html = await fs.readFile(path.join(output, "index.html"), "utf8");
@@ -131,7 +148,7 @@ async function prepareWebAssets(output: string, format: WebExportFormat) {
   for (const dependency of ["index.js", "index.pck"]) {
     if (!(await fs.stat(path.join(output, dependency))).size) throw new Error("Empty Godot Web export: " + dependency);
   }
-  if (format === "static") return;
+  if (format !== "pages") return;
   await fs.writeFile(wasmPath + ".gz", await compress(wasm, { level: 9 }));
   await fs.unlink(wasmPath);
   await fs.writeFile(path.join(output, "_worker.js"), wasmWorker);
@@ -165,10 +182,21 @@ async function archiveDirectory(directory: string): Promise<Buffer> {
   return buffer(stream);
 }
 
-export async function exportFactoryArchive(runDir: string, binary: string, format: "godot" | "html5") {
+export async function exportFactoryArchive(runDir: string, binary: string, format: "godot" | "html5" | "mraid", clickUrl?: string) {
   const staging = await fs.mkdtemp(path.join(tmpdir(), "factory-download-"));
   try {
     const directory = path.join(staging, format);
+    if (format === "mraid") {
+      const destination = clickDestination(clickUrl);
+      await exportVerifiedWeb(runDir, directory, binary, "mraid");
+      const entry = path.join(directory, "index.html");
+      const html = await fs.readFile(entry, "utf8");
+      if (!html.includes("__CLICK_URL__")) throw new Error("Godot did not export the MRAID shell.");
+      await fs.writeFile(entry, html.replace("__CLICK_URL__", () => JSON.stringify(destination).replaceAll("<", "\\u003c")));
+      const archive = await archiveDirectory(directory);
+      checkAdSize(archive.length);
+      return archive;
+    }
     if (format === "html5") {
       await exportVerifiedWeb(runDir, directory, binary, "static");
       return await archiveDirectory(directory);
@@ -200,10 +228,13 @@ export async function exportVerifiedWeb(runDir: string, outputDir: string, binar
     const attempt = await copyVerifiedSnapshot(path.resolve(runDir), snapshot);
     await playtestSnapshot(binary, snapshot, attempt);
     const custom = process.env.GODOT_WEB_TEMPLATE;
-    if (custom) {
+    if (custom || format === "mraid") {
       const preset = path.join(snapshot, "export_presets.cfg");
       const source = await fs.readFile(preset, "utf8");
-      await fs.writeFile(preset, source.replace("[preset.0.options]", "[preset.0.options]\ncustom_template/release=" + JSON.stringify(await fs.realpath(custom))));
+      const options = ["[preset.0.options]"];
+      if (custom) options.push("custom_template/release=" + JSON.stringify(await fs.realpath(custom)));
+      if (format === "mraid") options.push("html/custom_html_shell=" + JSON.stringify(path.join(template, "mraid.html")));
+      await fs.writeFile(preset, source.replace("[preset.0.options]", () => options.join("\n")));
     }
     await fs.mkdir(output);
     await godot(binary, snapshot, ["--editor", "--import"], 90_000);
