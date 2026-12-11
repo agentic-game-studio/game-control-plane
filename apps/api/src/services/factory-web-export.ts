@@ -126,7 +126,7 @@ export class AdPackageError extends Error {
   constructor(readonly status: 400 | 422, message: string) { super(message); }
 }
 
-function clickDestination(value?: string) {
+export function clickDestination(value?: string) {
   const url = value && URL.canParse(value) ? new URL(value) : null;
   if (!url || url.protocol !== "https:" || url.username || url.password) {
     throw new AdPackageError(400, "Enter an HTTPS click-through URL without credentials.");

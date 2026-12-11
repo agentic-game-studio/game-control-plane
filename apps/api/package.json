@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "factory:batch": "tsx src/cli/factory-batch.ts",
     "factory:export": "tsx src/cli/factory-export.ts",
     "factory:publish": "tsx src/cli/factory-publish.ts",
     "factory": "tsx src/cli/factory.ts",

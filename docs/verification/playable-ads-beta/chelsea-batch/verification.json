@@ -1,0 +1,182 @@
+{
+  "photoSha256": "596aa1e7cb875eb79f437e310381d26b338a81c2da23439704a73c4651e8c4bb",
+  "playerSheetSha256": "d737c0aadbdce1b12c72d2edf13b29a057ec1a3b8398386408d4dec6bbea443b",
+  "distinctLayouts": 10,
+  "variants": [
+    {
+      "variant": "short-hops-two-jumps-1",
+      "gapsPx": [
+        72,
+        88
+      ],
+      "winningAttempt": 1,
+      "godot": {
+        "attempt": 1,
+        "passed": true,
+        "telemetrySummary": "Goal reached in 3.83 simulated seconds (230 physics steps)."
+      },
+      "embeddedVerifiedSpec": true,
+      "zipCrcPassed": true,
+      "bytes": 4897583,
+      "sha256": "d45f880ce8c0a470176164d3c6549f97d8a156bd2acd3e5bdd6cf0cdd19f3d5e"
+    },
+    {
+      "variant": "short-hops-three-jumps-1",
+      "gapsPx": [
+        72,
+        88,
+        112
+      ],
+      "winningAttempt": 1,
+      "godot": {
+        "attempt": 1,
+        "passed": true,
+        "telemetrySummary": "Goal reached in 5.40 simulated seconds (324 physics steps)."
+      },
+      "embeddedVerifiedSpec": true,
+      "zipCrcPassed": true,
+      "bytes": 4897619,
+      "sha256": "12359c7683a344693281dfa7cff9d144e1f95b2e0e442d7cce269d0089cdbc5c"
+    },
+    {
+      "variant": "long-opener-two-jumps-1",
+      "gapsPx": [
+        172,
+        80
+      ],
+      "winningAttempt": 1,
+      "godot": {
+        "attempt": 1,
+        "passed": true,
+        "telemetrySummary": "Goal reached in 3.98 simulated seconds (239 physics steps)."
+      },
+      "embeddedVerifiedSpec": true,
+      "zipCrcPassed": true,
+      "bytes": 4897591,
+      "sha256": "5d5be31e1e505d11ebb39e46acc1b80f0c0108d3a8023a8e9684fad875999c03"
+    },
+    {
+      "variant": "long-opener-three-jumps-1",
+      "gapsPx": [
+        172,
+        80,
+        112
+      ],
+      "winningAttempt": 1,
+      "godot": {
+        "attempt": 1,
+        "passed": true,
+        "telemetrySummary": "Goal reached in 5.58 simulated seconds (335 physics steps)."
+      },
+      "embeddedVerifiedSpec": true,
+      "zipCrcPassed": true,
+      "bytes": 4897615,
+      "sha256": "52741a31cef38ae33625ff8c033c6756f47b6976dbb1098aafe9522b23d05351"
+    },
+    {
+      "variant": "long-finish-two-jumps-1",
+      "gapsPx": [
+        88,
+        170
+      ],
+      "winningAttempt": 1,
+      "godot": {
+        "attempt": 1,
+        "passed": true,
+        "telemetrySummary": "Goal reached in 4.13 simulated seconds (248 physics steps)."
+      },
+      "embeddedVerifiedSpec": true,
+      "zipCrcPassed": true,
+      "bytes": 4897590,
+      "sha256": "a9e266eca190f04bd59b86f60c3d9d7b997e0868f5e75499c9f4c8b7930c65bc"
+    },
+    {
+      "variant": "long-finish-three-jumps-1",
+      "gapsPx": [
+        88,
+        170,
+        112
+      ],
+      "winningAttempt": 1,
+      "godot": {
+        "attempt": 1,
+        "passed": true,
+        "telemetrySummary": "Goal reached in 5.57 simulated seconds (334 physics steps)."
+      },
+      "embeddedVerifiedSpec": true,
+      "zipCrcPassed": true,
+      "bytes": 4897615,
+      "sha256": "72a33adddd1bf13f62df5c2c482e935ce2ad635e55da94d878cde5bb4dee6d40"
+    },
+    {
+      "variant": "even-strides-two-jumps-1",
+      "gapsPx": [
+        132,
+        132
+      ],
+      "winningAttempt": 1,
+      "godot": {
+        "attempt": 1,
+        "passed": true,
+        "telemetrySummary": "Goal reached in 4.03 simulated seconds (242 physics steps)."
+      },
+      "embeddedVerifiedSpec": true,
+      "zipCrcPassed": true,
+      "bytes": 4897591,
+      "sha256": "0862fd5cb6a51a59ea56258ed7b07801604bed3067f3c7227b9c5041028e74cb"
+    },
+    {
+      "variant": "even-strides-three-jumps-1",
+      "gapsPx": [
+        132,
+        132,
+        112
+      ],
+      "winningAttempt": 1,
+      "godot": {
+        "attempt": 1,
+        "passed": true,
+        "telemetrySummary": "Goal reached in 5.47 simulated seconds (328 physics steps)."
+      },
+      "embeddedVerifiedSpec": true,
+      "zipCrcPassed": true,
+      "bytes": 4897620,
+      "sha256": "a91806086fd87a0e3bcc596865617b31cfee4d0e81974fa99b195f71e5f4e41b"
+    },
+    {
+      "variant": "wide-crossing-two-jumps-1",
+      "gapsPx": [
+        166,
+        150
+      ],
+      "winningAttempt": 1,
+      "godot": {
+        "attempt": 1,
+        "passed": true,
+        "telemetrySummary": "Goal reached in 4.23 simulated seconds (254 physics steps)."
+      },
+      "embeddedVerifiedSpec": true,
+      "zipCrcPassed": true,
+      "bytes": 4897593,
+      "sha256": "3a981b8d79b8052b103bf69fa2ed746b92bae1d2a07d3e64c4a935f1c707beb0"
+    },
+    {
+      "variant": "wide-crossing-three-jumps-1",
+      "gapsPx": [
+        166,
+        150,
+        112
+      ],
+      "winningAttempt": 1,
+      "godot": {
+        "attempt": 1,
+        "passed": true,
+        "telemetrySummary": "Goal reached in 5.67 simulated seconds (340 physics steps)."
+      },
+      "embeddedVerifiedSpec": true,
+      "zipCrcPassed": true,
+      "bytes": 4897620,
+      "sha256": "736463dd3da04b295951de8054d7a2cf56a246f99e6ec0cee4fb76fb1de60c10"
+    }
+  ]
+}

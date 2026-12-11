@@ -40,6 +40,14 @@ To write a ZIP from the CLI, run `pnpm --filter @game-studio/api factory:export 
 
 For the playable ads beta, enter the campaign’s HTTPS click-through URL in the verified run and select **Download MRAID ad ZIP**. The CLI equivalent is `pnpm --filter @game-studio/api factory:export --run RUN_DIRECTORY --format mraid --click-url https://example.org/game --output playable-ad.zip`. Use the compact Godot Web template described in [Deployment](DEPLOYMENT.md). The exporter checks the finished ZIP and rejects files of 5,000,000 bytes or more.
 
+Generate 10–50 MRAID variants from one character photo with the batch CLI. For example:
+
+```sh
+pnpm --filter @game-studio/api factory:batch --character photo.png --count 10 --output ./playable-batch --click-url https://example.org/game
+```
+
+Use a new output directory. The batch varies jump count and platform gaps while keeping the space theme, physics, photo, and click-through URL consistent. Each ZIP must pass its own Godot playtest and the strict size check. The CLI retains QA evidence under `runs/` and updates `manifest.json` after each variant with the result, archive size, and SHA-256. A failed variant is recorded and the remaining variants continue. The command exits nonzero if any variant failed.
+
 [Playable ads beta verification results](docs/verification/playable-ads-beta/README.md)
 
 The multi-file creative starts at the root `index.html`. The serving SDK supplies `mraid.js` and serves the packaged game assets, including WebAssembly. The creative waits for host readiness and visibility, pauses while hidden, and calls `mraid.open` when the player taps **Learn more**. Test the package in the intended ad network’s SDK before trafficking. [IAB MRAID specification](https://iabtechlab.com/wp-content/uploads/2018/06/MRAID_3.0_FINAL_June_2018.pdf)
