@@ -256,6 +256,6 @@ test.describe("UI: Dashboard Project Creation", () => {
     await page.click('button:has-text("CHECK")');
 
     // Should show red cancel icon
-    await expect(page.locator(".fixed.z-50").getByText("cancel")).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator(".fixed.z-50").getByText("cancel", { exact: true })).toBeVisible({ timeout: 5_000 });
   });
 });
