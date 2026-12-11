@@ -7,6 +7,17 @@ npm run build
 npm link
 ```
 
+## Run the ShipThis CI checks locally
+
+From `cli-main/`, run the same checks as the [ShipThis CLI workflow](../.github/workflows/shipthis-cli.yml).
+
+```bash
+npm ci
+npm run build
+npm --ignore-scripts test
+npm run lint -- --max-warnings=0
+```
+
 ## To use your own backend
 
 ```bash
