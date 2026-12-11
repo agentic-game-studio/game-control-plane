@@ -1,0 +1,32 @@
+name: ShipThis CLI
+
+on:
+  push:
+    branches: [main, master]
+    paths: ['cli-main/**']
+  pull_request:
+    branches: [main, master]
+    paths: ['cli-main/**']
+
+concurrency:
+  group: shipthis-cli-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shipthis-cli:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli-main
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.24.0'
+          cache: npm
+          cache-dependency-path: cli-main/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      # The posttest hook runs lint. Run it once below with the CI warning limit.
+      - run: npm --ignore-scripts test
+      - run: npm run lint -- --max-warnings=0
