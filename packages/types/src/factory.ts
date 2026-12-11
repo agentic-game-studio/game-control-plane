@@ -33,3 +33,12 @@ export interface FactoryPublication {
   url: string;
   qrDataUrl: string;
 }
+
+export interface BoothState {
+  phase: "idle" | "building" | "publishing" | "ready" | "failed";
+  demo: boolean;
+  attempts: FactoryAttempt[];
+  failureFrames: Record<string, string>;
+  active: (FactoryPublication & { runId: string }) | null;
+  error?: string;
+}

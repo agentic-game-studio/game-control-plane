@@ -15,6 +15,7 @@ import type { GateMode, LifecyclePhase } from "./pipeline.js";
 
 /** WebSocket event types for real-time frontend updates */
 export type WSEvent =
+  | { type: "booth:attempt" }
   | { type: "agent:spawned"; agentId: string; agent: AgentRole; sessionId: string; projectId?: string | null }
   | { type: "agent:completed"; agentId: string; output: string; sessionId: string }
   | { type: "agent:failed"; agentId: string; error: string; sessionId: string }

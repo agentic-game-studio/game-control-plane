@@ -1,11 +1,13 @@
 import { Router, type RequestHandler } from "express";
-import { lstat, mkdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { createPlatformerSpec, platformerThemeSchema } from "@game-studio/config";
 import type { DashboardData, FactoryRunResult } from "@game-studio/types";
 import { loadConfig } from "../config.js";
 import { broadcastEvent, readData, updateData } from "../services/data-store.js";
+import { boothRequestSchema, readBooth, startBooth } from "../services/factory-booth.js";
+import { factoryRunsDirectory } from "../services/factory-workspace.js";
 import { compileAndVerify, godotExecutable } from "../services/factory.js";
 import { characterImageSchema, characterPromptSchema, CharacterProviderError, generateFactoryCharacter } from "../services/factory-character.js";
 import { AdPackageError, exportFactoryArchive } from "../services/factory-web-export.js";
@@ -26,23 +28,31 @@ const requestSchema = z.object({
 
 export const factoryRouter: Router = Router();
 
-async function factoryRunsDirectory(id: string) {
-  const root = path.resolve(loadConfig().WORKSPACE_DIR);
-  const target = resolveProjectWorkspace(path.join("playable-factory", id));
-  // Validate each existing ancestor, including when the final directory is new.
-  await mkdir(root, { recursive: true });
-  let current = root;
-  for (const part of path.relative(root, target).split(path.sep)) {
-    current = path.join(current, part);
-    try {
-      await mkdir(current);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-    if (!(await lstat(current)).isDirectory()) throw new Error("Invalid factory workspace directory.");
+factoryRouter.get("/booth", async (_req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store").json({ success: true, data: await readBooth() });
+  } catch (error) {
+    next(error);
   }
-  return current;
-}
+});
+
+factoryRouter.post("/booth/runs", async (req, res, next) => {
+  const parsed = boothRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: parsed.error.issues[0].message });
+    return;
+  }
+  try {
+    const started = startBooth(parsed.data);
+    if (!started) {
+      res.status(409).json({ success: false, error: "A booth run is already in progress." });
+      return;
+    }
+    res.status(202).json({ success: true, data: await started });
+  } catch (error) {
+    next(error);
+  }
+});
 
 factoryRouter.post("/runs", async (req, res, next) => {
   const parsed = requestSchema.safeParse(req.body);

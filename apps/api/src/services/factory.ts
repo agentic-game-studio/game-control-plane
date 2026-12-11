@@ -43,7 +43,8 @@ function repairGap(spec: GameSpecIR, report: QAFailureReport): FactoryAttempt["p
 }
 
 /** Each invocation gets a fresh project. The editable output and every QA input are retained. */
-export async function compileAndVerify(input: unknown, runsDir: string, binary: string, characterImage?: Buffer): Promise<FactoryRunResult> {
+export async function compileAndVerify(input: unknown, runsDir: string, binary: string, characterImage?: Buffer,
+  onAttempt?: (record: FactoryAttempt, failureFrame?: Buffer) => void | Promise<void>): Promise<FactoryRunResult> {
   const spec = gameSpecSchema.parse(input);
   const runId = newId("run");
   const runDir = path.join(runsDir, runId);
@@ -95,14 +96,16 @@ export async function compileAndVerify(input: unknown, runsDir: string, binary: 
 
     const record: FactoryAttempt = { report };
     result.attempts.push(record);
-    if (report.passed) {
-      result.passed = true;
-      break;
+    if (!report.passed && attempt <= MAX_REPAIRS) {
+      record.patch = repairGap(spec, report);
+      if (record.patch) await writeJson(path.join(evidence, "patch.json"), record.patch);
     }
-    if (attempt > MAX_REPAIRS) break;
-    record.patch = repairGap(spec, report);
-    if (!record.patch) break;
-    await writeJson(path.join(evidence, "patch.json"), record.patch);
+    if (onAttempt) {
+      const frame = report.passed ? undefined : await fs.readFile(path.join(evidence, "qa_failure_frame.png"));
+      await onAttempt(record, frame);
+    }
+    result.passed = report.passed;
+    if (report.passed || !record.patch) break;
   }
   await writeJson(path.join(runDir, "result.json"), result);
   return result;

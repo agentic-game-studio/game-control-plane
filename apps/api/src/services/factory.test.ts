@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,7 +22,18 @@ afterEach(async () => {
 
 describe.skipIf(!process.env.GODOT_BIN && !installed)("Godot platformer factory", () => {
   it("captures the failed jump and reaches the goal after one recorded geometry edit", async () => {
-    const result = await verify(createPlatformerSpec("broken", true));
+    const dir = await mkdtemp(path.join(tmpdir(), "factory-test-"));
+    temporary.push(dir);
+    const observed: number[] = [];
+    const result = await compileAndVerify(createPlatformerSpec("broken", true), dir, binary, undefined, async (attempt, frame) => {
+      observed.push(attempt.report.attempt);
+      if (attempt.report.passed) return;
+      expect(frame?.subarray(1, 4).toString()).toBe("PNG");
+      expect(attempt.patch?.op).toBe("replace");
+      const [runId] = await readdir(dir);
+      expect(await readdir(path.join(dir, runId))).not.toContain("attempt-2");
+    });
+    expect(observed).toEqual([1, 2]);
     expect(result.passed).toBe(true);
     expect(result.attempts.map(({ report }) => report.passed)).toEqual([false, true]);
     const [first] = result.attempts;

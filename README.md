@@ -24,6 +24,14 @@ Each run writes an editable `game/project.godot`, its `level_spec.json`, and a `
 
 Open the generated project in Godot and press F6 with `Main.tscn` open, or press F5 to play the project. Use the arrow keys to move and Space to jump. To compile your own level, replace `--demo-bug` with `--spec /absolute/path/to/level_spec.json`. The platformer template includes a single-threaded Web export preset.
 
+### Run the two-screen CES booth
+
+Configure Cloudflare publishing as described below. Open **Open game booth** on the dashboard, then **Open arena display** and move that window to the gamepad screen. For separate devices, open `/booth` and `/arena` on the same Studio installation. Both use the same booth on one API process.
+
+The visitor chooses a theme, optionally selects a PNG or JPEG, and presses **Build and share my game** to publish the game and its photo-derived character. For a narrated repair, enable the deliberate demo fault before submitting. The operator screen shows Godot’s attempt report, captured failure frame, and geometry correction. The arena keeps the previous game until the next deployment passes verification. Each QR points to that visitor’s deployment.
+
+Click the arena game to give it focus. Move with the left stick or D-pad and use the south face button to jump or replay.
+
 ### Publish a verified game
 
 Install the Web export templates matching the API host’s Godot version, or set `GODOT_WEB_TEMPLATE` to its single-threaded release template ZIP. Install Wrangler and authenticate it for the intended Cloudflare account. Set `CLOUDFLARE_PAGES_PROJECT` to a dedicated Pages direct-upload project whose production branch is `main`. Publishing updates that project's production deployment. Each game's QR code uses the deployment-specific URL.

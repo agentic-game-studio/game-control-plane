@@ -1,5 +1,7 @@
 extends Node2D
 
+const MOVE_HINT := "← → / D-pad / stick  Move       Space / ↑ / A  Jump"
+
 const Level = preload("res://Level.gd")
 const Runner = preload("res://Player.gd")
 const Controller = preload("res://QABotController.gd")
@@ -79,7 +81,7 @@ func _ready() -> void:
 		status_label = Label.new()
 		status_label.position = Vector2(16, 23)
 		status_label.add_theme_font_size_override("font_size", 14)
-		status_label.text = "← →  Move       Space / ↑  Jump       Reach the flag"
+		status_label.text = MOVE_HINT + "       Reach the flag"
 		add_child(status_label)
 		if OS.has_feature("web"):
 			if JavaScriptBridge.eval("typeof window.studioPlayableAd === 'object'"):
@@ -131,8 +133,9 @@ func _physics_process(delta: float) -> void:
 		return
 	elapsed += delta
 	step += 1
+	var jump_or_replay := Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("gamepad_south")
 	if won or lost:
-		if Input.is_action_just_pressed("ui_accept"):
+		if jump_or_replay:
 			get_tree().reload_current_scene()
 		return
 	level.tick(elapsed)
@@ -141,7 +144,7 @@ func _physics_process(delta: float) -> void:
 		input = bot.controls(player, spec.physics, level, goal, elapsed)
 	else:
 		input.x = clampf(Input.get_axis("ui_left", "ui_right") + touch_direction, -1.0, 1.0)
-		input.y = float(touch_jump or Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("ui_up"))
+		input.y = float(touch_jump or jump_or_replay or Input.is_action_just_pressed("ui_up"))
 		touch_jump = false
 	player.advance(input.x, input.y != 0, delta)
 	var world_box := Rect2(player.position + player.bounds.position, player.bounds.size)
@@ -161,12 +164,12 @@ func _physics_process(delta: float) -> void:
 				var outcome := "Goal reached!" if won else "Try again."
 				touch_controls.finish("%s %d points. Tap Restart to play again." % [outcome, level.points])
 		elif won:
-			status_label.text = "Goal reached!       %d points       Space to play again" % level.points
+			status_label.text = "Goal reached!       %d points       Space / A to play again" % level.points
 		elif hazard or fell:
 			lost = true
-			status_label.text = "Try again       %d points       Space to restart" % level.points
+			status_label.text = "Try again       %d points       Space / A to restart" % level.points
 		elif not spec.level.collectibles.is_empty():
-			status_label.text = "%d points       ← →  Move       Space / ↑  Jump" % level.points
+			status_label.text = "%d points       %s" % [level.points, MOVE_HINT]
 		draw_frame()
 		return
 	if progress_position.distance_to(player.position) > 8:

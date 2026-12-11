@@ -197,6 +197,9 @@ export default function DashboardPage() {
 
           {/* Server Status */}
           <div className="flex items-center gap-2">
+            <a href="/booth" className="border-2 border-black bg-[#cbf68c] px-3 py-1.5 text-sm font-bold">
+              Open game booth ↗
+            </a>
             {/* Godot MCP Server Status */}
             <div className="flex items-center gap-2 px-3 py-1.5 border-2 border-black bg-[#f3f2ff]">
               <span className="material-symbols-outlined text-sm">terminal</span>
