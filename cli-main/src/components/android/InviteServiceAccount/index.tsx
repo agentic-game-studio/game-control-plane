@@ -17,8 +17,8 @@ export const InviteServiceAccount = ({onComplete, onError, ...boxProps}: StepPro
       if (!gameId) return
       await inviteMutation.mutateAsync({developerId, projectId: gameId})
       onComplete()
-    } catch (error: any) {
-      onError(error)
+    } catch (error) {
+      onError(error instanceof Error ? error : new Error(String(error)))
     }
   }
 

@@ -59,6 +59,6 @@ export default class GameCreate extends BaseAuthenticatedCommand<typeof GameCrea
       project,
     })
 
-    if (!flags.quiet) await this.config.runCommand('game:status')
+    if (!quiet) await this.config.runCommand('game:status')
   }
 }

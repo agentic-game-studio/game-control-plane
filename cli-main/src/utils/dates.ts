@@ -8,25 +8,20 @@ export const DEFAULT_LOCALE = 'en-US'
  * Converts specific attributes of an object into DateTime instances.
  * The attributes to be converted are specified in the `keys` array.
  */
-export function castObjectDates<T>(apiObject: any, keys = ['createdAt', 'updatedAt']) {
+export function castObjectDates<T>(apiObject: Record<string, unknown> | null | undefined, keys = ['createdAt', 'updatedAt']) {
   if (!apiObject) return apiObject as T
-  const datesOnly = Object.keys(apiObject)
-    .filter((k) => keys.includes(k))
-    .reduce((a: any, c: string) => {
-      if (!apiObject[c]) return a
-      a[c] = DateTime.fromISO(apiObject[c])
-      return a
-    }, {})
-  return {
-    ...apiObject,
-    ...datesOnly,
-  } as T
+  const converted = {...apiObject}
+  for (const key of keys) {
+    const value = apiObject[key]
+    if (typeof value === 'string' && value) converted[key] = DateTime.fromISO(value)
+  }
+  return converted as T
 }
 
 /**
  * Converts specific attributes of each object in an array into DateTime instances.
  */
-export function castArrayObjectDates<T>(apiArray: any[], keys = ['createdAt', 'updatedAt']) {
+export function castArrayObjectDates<T>(apiArray: Record<string, unknown>[], keys = ['createdAt', 'updatedAt']) {
   return apiArray.map((apiObject) => castObjectDates<T>(apiObject, keys))
 }
 
@@ -34,7 +29,7 @@ export function castArrayObjectDates<T>(apiArray: any[], keys = ['createdAt', 'u
  * Converts specific attributes of a Job object into DateTime instances. Note the case for the `build` attribute
  * TODO: a more generic approach
  */
-export function castJobDates(jobObject: any) {
+export function castJobDates(jobObject: Record<string, unknown> & {build?: Record<string, unknown>}) {
   if (jobObject.build) return castObjectDates<Job>({...jobObject, build: castObjectDates<Build>(jobObject.build)})
   return castObjectDates<Job>(jobObject)
 }
@@ -52,7 +47,7 @@ export function getDateLocale() {
     const shortLocale = fullLocale?.split('.')[0].replaceAll('_', '-')
     const finalLocal = shortLocale || fallback
     // Check it doesn't throw an error
-    const _ = DateTime.now().toLocaleString(DateTime.DATE_SHORT, {locale: finalLocal})
+    DateTime.now().toLocaleString(DateTime.DATE_SHORT, {locale: finalLocal})
     return finalLocal
   } catch {
     return fallback

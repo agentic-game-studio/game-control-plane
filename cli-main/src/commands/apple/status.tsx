@@ -43,7 +43,7 @@ export default class AppleStatus extends BaseAuthenticatedCommand<typeof AppleSt
 
     render(
       <Command command={this}>
-        <StatusTable marginBottom={1} statuses={statuses as any} title="Apple Status" />
+        <StatusTable marginBottom={1} statuses={statuses} title="Apple Status" />
         <NextSteps steps={steps} />
       </Command>,
     )

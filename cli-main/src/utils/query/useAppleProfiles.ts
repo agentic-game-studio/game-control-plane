@@ -1,3 +1,4 @@
+import type {RequestContext} from '@expo/apple-utils'
 import type {Profile as AppleProfileType} from '@expo/apple-utils'
 import {UseQueryResult, useQuery} from '@tanstack/react-query'
 import {DateTime} from 'luxon'
@@ -7,7 +8,7 @@ import {Project, ProjectCredential, ScalarDict} from '@cli/types'
 import {getShortDate} from '@cli/utils/index.js'
 
 export interface AppleProfilesQueryProps {
-  ctx: any
+  ctx: RequestContext
 }
 
 export type AppleProfileQueryResponse = AppleProfileType[] // TODO: type this

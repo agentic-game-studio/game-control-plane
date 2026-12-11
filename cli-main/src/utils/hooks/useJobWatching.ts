@@ -52,8 +52,8 @@ export function useJobWatching({
     prevJobStatus.current = job.status
   }
 
-  const jobStatusListener: WebSocketListener = {
-    async eventHandler(pattern: string, rawJob: any) {
+  const jobStatusListener: WebSocketListener<Parameters<typeof castJobDates>[0]> = {
+    async eventHandler(_pattern, rawJob) {
       if (rawJob.id !== jobId) return
       const job = castJobDates(rawJob)
       setWebsocketJob(job)
@@ -63,8 +63,8 @@ export function useJobWatching({
     getPattern: () => [`project.${projectId}:job:created`, `project.${projectId}:job:updated`],
   }
 
-  const jobProgressListener: WebSocketListener = {
-    async eventHandler(pattern: string, rawLogEntry: any) {
+  const jobProgressListener: WebSocketListener<Record<string, unknown>> = {
+    async eventHandler(_pattern, rawLogEntry) {
       const logEntry = castObjectDates<JobLogEntry>(rawLogEntry, ['sentAt', 'createdAt'])
       if (onNewLogEntry) onNewLogEntry(logEntry)
       setMostRecentLog(logEntry)

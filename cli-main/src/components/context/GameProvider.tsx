@@ -16,7 +16,7 @@ export const GameContext = React.createContext<GameContextType>({
   game: null,
   gameId: null,
   error: null,
-  setGameId(gameId: string) {},
+  setGameId() {},
 })
 
 interface Props {
@@ -39,8 +39,8 @@ export const GameProvider = ({children}: Props) => {
       const game = await getProject(gameId)
       setGame(game)
       setError(null)
-    } catch (err: any) {
-      setError(err)
+    } catch (err) {
+      setError(err instanceof Error ? err : new Error(String(err)))
       setGame(null)
     }
   }

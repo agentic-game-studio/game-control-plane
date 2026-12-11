@@ -26,7 +26,7 @@ export default class GameDetails extends BaseGameCommand<typeof GameDetails> {
   }
 
   public async run(): Promise<void> {
-    const {force, gameId, ...valueFlags} = this.flags
+    const {force} = this.flags
 
     const {
       androidPackageName,
@@ -40,7 +40,7 @@ export default class GameDetails extends BaseGameCommand<typeof GameDetails> {
       name,
       semanticVersion,
       useDemoCredentials,
-    } = valueFlags
+    } = this.flags
 
     if (semanticVersion && !isValidSemVer(semanticVersion))
       throw new Error(`Invalid semantic version: ${semanticVersion}`)
@@ -69,7 +69,7 @@ export default class GameDetails extends BaseGameCommand<typeof GameDetails> {
       name: name || game.name,
     }
 
-    if (Object.keys(valueFlags).length > 0) {
+    if (Object.keys(this.flags).some(key => key !== 'force' && key !== 'gameId')) {
       game = await this.updateGame(update)
     }
 

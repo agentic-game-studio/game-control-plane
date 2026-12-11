@@ -1,3 +1,4 @@
+import type {RequestContext} from '@expo/apple-utils'
 import {Box, BoxProps, Text} from 'ink'
 import Spinner from 'ink-spinner'
 
@@ -11,7 +12,7 @@ import {
 } from '@cli/utils/index.js'
 
 interface Props extends BoxProps {
-  ctx: any
+  ctx: RequestContext
   project: Project
 }
 

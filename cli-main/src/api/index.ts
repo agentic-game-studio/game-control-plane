@@ -63,7 +63,7 @@ export async function getProject(projectId: string): Promise<Project> {
   try {
     const {data} = await axios.get(`${API_URL}/projects/${projectId}`, opt)
     return castObjectDates<Project>(data)
-  } catch (error: any) {
+  } catch (error) {
     throw toHandledError(error, {projectId})
   }
 }
@@ -190,7 +190,7 @@ export async function getSelf(): Promise<Self> {
   try {
     const {data} = await axios.get(`${API_URL}/me`, opt)
     return castObjectDates<Self>(data)
-  } catch (error: any) {
+  } catch (error) {
     throw toHandledError(error)
   }
 }

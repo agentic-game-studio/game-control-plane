@@ -1,6 +1,6 @@
 import {SerializedCookieJar} from 'tough-cookie'
 
-import {Project, SelfWithJWT} from './api.js'
+import {SelfWithJWT} from './api.js'
 
 // Structure of the auth (~/.shipthis.auth.json) file
 export interface AuthConfig {

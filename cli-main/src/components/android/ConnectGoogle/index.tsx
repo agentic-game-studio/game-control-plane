@@ -22,7 +22,7 @@ interface ConnectWithGameProps extends Props {
   gameId: string
 }
 
-const ConnectForGame = ({gameId, helpPage, onComplete, onError, ...boxProps}: ConnectWithGameProps): JSX.Element => {
+const ConnectForGame = ({gameId, helpPage, onComplete, onError: _onError, ...boxProps}: ConnectWithGameProps): JSX.Element => {
   const [showQRCode, setShowQRCode] = useState(false)
   const [connectUrl, setConnectUrl] = useState<null | string>(null)
 

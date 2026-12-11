@@ -1,4 +1,3 @@
-import {Flags} from '@oclif/core'
 import {render} from 'ink'
 
 import {BaseGameCommand} from '@cli/baseCommands/index.js'

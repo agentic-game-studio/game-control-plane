@@ -21,7 +21,7 @@ export const JobFollow = ({
   const {stderr, write: writeErr} = useStderr();
 
   // Only emit ANSI when we're actually writing to a TTY.
-  const useAnsi = Boolean((stderr as any).isTTY ?? (stdout as any).isTTY);
+  const useAnsi = Boolean(('isTTY' in stderr ? stderr.isTTY : undefined) ?? ('isTTY' in stdout && stdout.isTTY));
 
   const yellow = useAnsi ? '\x1b[33m' : '';
   const red = useAnsi ? '\x1b[31m' : '';

@@ -138,7 +138,8 @@ export const GameStatusDetails = ({children, gameId, onComplete, onError, platfo
         const status = statuses[platform]
         const label = platform === Platform.IOS ? 'iOS' : 'Android'
         const color = platforms.length === 1 ? 'red' : 'yellow'
-        const {platform: _, ...statusValues} = status || {}
+        const statusValues = {...status}
+        delete statusValues.platform
         return (
           <Box key={platform} marginTop={1}>
             {status ? (

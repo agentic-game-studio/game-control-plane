@@ -1,3 +1,4 @@
+import type {ApiKey as AppleApiKey, RequestContext} from '@expo/apple-utils'
 import {UseQueryResult, useQuery} from '@tanstack/react-query'
 import {DateTime} from 'luxon'
 
@@ -6,10 +7,10 @@ import {ScalarDict, UserCredential} from '@cli/types'
 import {getShortDate} from '@cli/utils/dates.js'
 
 export interface AppleApiKeysQueryProps {
-  ctx: any
+  ctx: RequestContext
 }
 
-export type AppleApiKeyQueryResponse = any[] // TODO: type this
+export type AppleApiKeyQueryResponse = AppleApiKey[]
 
 export async function queryAppleApiKeys({ctx}: AppleApiKeysQueryProps) {
   const keys = await ApiKey.getAsync(ctx)
@@ -18,13 +19,13 @@ export async function queryAppleApiKeys({ctx}: AppleApiKeysQueryProps) {
 }
 
 // Tells us if the Apple API Key can be used to ship a game
-export const canAppleApiKeyBeUsed = (key: any, userCredentials: UserCredential[]): boolean => {
+export const canAppleApiKeyBeUsed = (key: AppleApiKey, userCredentials: UserCredential[]): boolean => {
   if (!key.attributes.isActive) return false
   return userCredentials.some((cred) => cred.isActive && cred.serialNumber === key.id)
 }
 
 // How we typically display an Apple API Key - needs the userCredentials to determine if it can be used
-export function getAppleApiKeySummary(key: any, userCredentials: UserCredential[]): ScalarDict {
+export function getAppleApiKeySummary(key: AppleApiKey, userCredentials: UserCredential[]): ScalarDict {
   const summary: ScalarDict = {};
   // To maintain the order in the table (the linter will reorder if it is an object)
   summary.keyID = key.id;

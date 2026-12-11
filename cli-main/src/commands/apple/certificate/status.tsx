@@ -25,12 +25,7 @@ export default class AppleCertificateStatus extends BaseAuthenticatedCommand<typ
 
     const showApple = !flags.noAppleAuth
 
-    let ctx = null
-
-    if (showApple) {
-      const authState = await this.refreshAppleAuthState()
-      ctx = authState.context
-    }
+    const ctx = showApple ? (await this.refreshAppleAuthState()).context : null
 
     render(
       <Command command={this}>
@@ -39,7 +34,7 @@ export default class AppleCertificateStatus extends BaseAuthenticatedCommand<typ
           queryProps={{platform: Platform.IOS, type: CredentialsType.CERTIFICATE}}
         />
 
-        {showApple && <AppleCertificatesTable ctx={ctx} />}
+        {ctx && <AppleCertificatesTable ctx={ctx} />}
       </Command>,
     )
   }

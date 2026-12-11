@@ -1,4 +1,4 @@
-import {Box, Text, TextProps, measureElement} from 'ink'
+import {Box, DOMElement, Text, TextProps, measureElement} from 'ink'
 import {useEffect, useRef, useState} from 'react'
 import stringLength from 'string-length'
 import stripAnsi from 'strip-ansi'
@@ -8,8 +8,8 @@ interface Props extends TextProps {
 }
 
 // Was having some issues with <Text wrap="truncate" />
-export const TruncatedText = ({children, wrap, ...textPropsWithoutWrap}: Props) => {
-  const ref = useRef()
+export const TruncatedText = ({children, wrap: _wrap, ...textPropsWithoutWrap}: Props) => {
+  const ref = useRef<DOMElement>(null)
 
   const [width, setWidth] = useState<null | number>(null)
 
@@ -29,7 +29,7 @@ export const TruncatedText = ({children, wrap, ...textPropsWithoutWrap}: Props) 
   }
 
   return (
-    <Box ref={ref as any}>
+    <Box ref={ref}>
       <Text {...textPropsWithoutWrap}>{getTruncated(children) + '\u001B[0m'}</Text>
     </Box>
   )

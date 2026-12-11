@@ -1,7 +1,9 @@
-import {Flags} from '@oclif/core'
-import {Command} from '@oclif/core'
 import fs from 'node:fs'
 import path from 'node:path'
+
+import {Flags} from '@oclif/core'
+import {Command} from '@oclif/core'
+
 import {findFilesRecursive, findGodotBinary, getGodotVersion, getProjectName} from '@cli/utils/local/godot-exec.js'
 
 interface ValidationCheck {

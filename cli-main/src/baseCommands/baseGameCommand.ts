@@ -16,7 +16,7 @@ export abstract class BaseGameCommand<T extends typeof Command> extends BaseAuth
       const gameId = await this.getGameId()
       if (!gameId) this.error('No game ID found.')
       return await getProject(gameId)
-    } catch (error: any) {
+    } catch (error) {
       if (error instanceof HandledError) {
         return this.error(error.message, {exit: 1})
       } else {

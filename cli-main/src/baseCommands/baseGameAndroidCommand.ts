@@ -30,13 +30,13 @@ export abstract class BaseGameAndroidCommand<T extends typeof Command> extends B
   protected async ensureWeHaveAndroidPackageName(): Promise<void> {
     const game = await this.getGame()
     if (!game.details?.androidPackageName) {
-      const androidPackageName = await this.getAndroidPackageName(game.id)
+      const androidPackageName = await this.getAndroidPackageName()
       await this.updateGame({details: {...game.details, androidPackageName}})
     }
   }
 
   // Prompts the user for the Android package name
-  protected async getAndroidPackageName(gameId: string): Promise<string> {
+  protected async getAndroidPackageName(): Promise<string> {
     const game = await this.getGame()
     const generated = generatePackageName(game.name)
     const godotPackageName = await getGodotAndroidPackageName()

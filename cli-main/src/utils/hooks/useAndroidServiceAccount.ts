@@ -1,6 +1,6 @@
 import {useQueryClient} from '@tanstack/react-query'
 import axios from 'axios'
-import React, {useEffect, useRef, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 
 import {getAuthedHeaders, getGoogleStatus} from '@cli/api/index.js'
 import {API_URL, cacheKeys} from '@cli/constants/index.js'
@@ -38,8 +38,8 @@ const useAndroidServiceAccount = ({onComplete, onError, projectId}: Props): Outp
   const [isStarting, setIsStarting] = useState<boolean>(false)
   const hasServiceAccountKey = useHasServiceAccountKey(projectId)
 
-  const listener: WebSocketListener = {
-    async eventHandler(pattern: string, data: any) {
+  const listener: WebSocketListener<AndroidServiceAccountSetupStatus> = {
+    async eventHandler(_pattern, data) {
       const key = cacheKeys.androidSetupStatus({projectId})
       queryClient.setQueryData(key, () => data)
     },
@@ -83,10 +83,10 @@ const useAndroidServiceAccount = ({onComplete, onError, projectId}: Props): Outp
 
       setIsStarting(false)
       return true
-    } catch (error: any) {
+    } catch (error) {
       setIsStarting(false)
       console.warn('useAndroidServiceAccount.handleStart Error', error)
-      onError(error)
+      onError(error instanceof Error ? error : new Error(String(error)))
       return false
     }
   }

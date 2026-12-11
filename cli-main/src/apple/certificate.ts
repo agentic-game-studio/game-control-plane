@@ -1,3 +1,5 @@
+import type {Certificate as AppleCertificate} from '@expo/apple-utils'
+import type {RequestContext} from '@expo/apple-utils'
 import forge from 'node-forge'
 
 import {Certificate, CertificateType} from '@cli/apple/expo.js'
@@ -8,20 +10,20 @@ function decodeCertificate(certificateContent: string) {
   return forge.pki.certificateFromAsn1(asn1)
 }
 
-function encodePkcs12(pkcs12Asn1: any) {
+function encodePkcs12(pkcs12Asn1: forge.asn1.Asn1) {
   const derBytes = forge.asn1.toDer(pkcs12Asn1).getBytes()
   return forge.util.encode64(derBytes)
 }
 
 export interface CreateCertificateResult {
-  certificate: any
+  certificate: AppleCertificate
   privateKey: forge.pki.rsa.PrivateKey
   privateKeyPem: string
 }
 
 // Create a new certificate
 export async function createCertificate(
-  ctx: any,
+  ctx: RequestContext,
   certificateType = CertificateType.IOS_DISTRIBUTION,
 ): Promise<CreateCertificateResult> {
   const {
@@ -47,7 +49,7 @@ export interface ExportCertificateResult {
 }
 
 // Convert to a PKCS12 file and password
-export function exportCertificate(certificate: any, privateKey: forge.pki.rsa.PrivateKey): ExportCertificateResult {
+export function exportCertificate(certificate: AppleCertificate, privateKey: forge.pki.rsa.PrivateKey): ExportCertificateResult {
   const decodedCertificate = decodeCertificate(certificate.attributes.certificateContent)
 
   const password = forge.util.encode64(forge.random.getBytesSync(16))

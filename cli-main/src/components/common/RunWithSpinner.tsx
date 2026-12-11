@@ -4,7 +4,7 @@ import Spinner from 'ink-spinner'
 import React from 'react'
 
 interface Props {
-  executeMethod: () => Promise<any>
+  executeMethod: () => Promise<unknown>
   msgComplete?: string
   msgInProgress: string
   onComplete: () => void

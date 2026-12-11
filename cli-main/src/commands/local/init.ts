@@ -1,8 +1,10 @@
-import {Args, Flags} from '@oclif/core'
-import {Command} from '@oclif/core'
 import fs from 'node:fs'
 import path from 'node:path'
-import {findGodotBinary, getInstalledGodotVersion} from '@cli/utils/local/godot-exec.js'
+
+import {Args, Flags} from '@oclif/core'
+import {Command} from '@oclif/core'
+
+import {getInstalledGodotVersion} from '@cli/utils/local/godot-exec.js'
 
 const GODOT4_PROJECT_TEMPLATE = `; Engine configuration file.
 ; It's best edited using the editor UI and not directly,
@@ -130,7 +132,6 @@ export default class LocalInit extends Command {
       fs.mkdirSync(path.join(absDir, dir), {recursive: true})
     }
 
-    const godotBin = findGodotBinary()
     const version = getInstalledGodotVersion() ?? '4.3'
     const projectContent = GODOT4_PROJECT_TEMPLATE.replace('{NAME}', args.name).replace('{VERSION}', version)
     fs.writeFileSync(path.join(absDir, 'project.godot'), projectContent)

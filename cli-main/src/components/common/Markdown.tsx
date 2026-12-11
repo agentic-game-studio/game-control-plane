@@ -9,7 +9,7 @@ import {useEffect, useState} from 'react'
 
 interface Props extends TerminalRendererOptions {
   filename: string
-  templateVars?: any
+  templateVars?: Record<string, unknown>
 }
 
 const cleanHyperlinks = (input: string): string =>

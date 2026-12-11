@@ -56,7 +56,7 @@ export const StatusTable = ({colors, statuses, title, ...rest}: StatusTableProps
     <Box flexDirection="column" {...rest}>
       <Title>{title}</Title>
       <Box flexDirection="column" marginLeft={2}>
-        {Object.entries(statuses).map(([key, value]) => (
+        {Object.keys(statuses).map((key) => (
           <StatusRow color={getColor(key)} key={key} label={key} labelWidth={labelWidth} value={getText(key)} />
         ))}
       </Box>

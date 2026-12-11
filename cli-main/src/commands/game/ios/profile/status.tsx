@@ -23,11 +23,7 @@ export default class GameIosProfileStatus extends BaseGameCommand<typeof GameIos
 
     const game = await this.getGame()
 
-    let ctx = null
-    if (showApple) {
-      const authState = await this.refreshAppleAuthState()
-      ctx = authState.context
-    }
+    const ctx = showApple ? (await this.refreshAppleAuthState()).context : null
 
     render(
       <Command command={this}>
@@ -36,7 +32,7 @@ export default class GameIosProfileStatus extends BaseGameCommand<typeof GameIos
           queryProps={{platform: Platform.IOS, projectId: game.id, type: CredentialsType.CERTIFICATE}}
         />
 
-        {showApple && <AppleProfilesTable ctx={ctx} project={game} />}
+        {ctx && <AppleProfilesTable ctx={ctx} project={game} />}
       </Command>,
     )
   }

@@ -1,6 +1,5 @@
 import {Box, Text} from 'ink'
 import Spinner from 'ink-spinner'
-import React from 'react'
 
 import {Step, StepStatus, Steps} from './utils.js'
 

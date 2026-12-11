@@ -8,7 +8,7 @@ import {ImportKeystoreProps, useImportKeystore} from '@cli/utils/query/useImport
 interface Props {
   importKeystoreProps: ImportKeystoreProps
   onComplete: () => void
-  onError: (error: any) => void
+  onError: (error: Error) => void
 }
 
 export const ImportKeystore = ({importKeystoreProps, onComplete, onError}: Props): JSX.Element => {

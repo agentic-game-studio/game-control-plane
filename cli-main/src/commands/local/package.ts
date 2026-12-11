@@ -1,9 +1,11 @@
-import {Flags} from '@oclif/core'
-import {Command} from '@oclif/core'
 import {execFile} from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import {promisify} from 'node:util'
+
+import {Command} from '@oclif/core'
+import {Flags} from '@oclif/core'
+
 import {getProjectName} from '@cli/utils/local/godot-exec.js'
 
 const execFileAsync = promisify(execFile)

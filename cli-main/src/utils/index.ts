@@ -94,12 +94,7 @@ export async function getFileHash(filename: string): Promise<string> {
  * https://dev.to/receter/parsing-semver-in-javascript-with-the-official-regex-4e0e
  */
 export function isValidSemVer(versionString: string): boolean {
-  const [semVer, major, minor, patch, prerelease, buildmetadata] =
-    versionString.match(
-      /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*))*))?(?:\+([\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*))?$/,
-    ) ?? []
-
-  return Boolean(semVer)
+  return /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*))*))?(?:\+([\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*))?$/.test(versionString)
 }
 
 /**

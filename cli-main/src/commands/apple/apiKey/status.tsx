@@ -25,12 +25,7 @@ export default class AppleApiKeyStatus extends BaseAuthenticatedCommand<typeof A
 
     const showApple = !flags.noAppleAuth
 
-    let ctx = null
-
-    if (showApple) {
-      const authState = await this.refreshAppleAuthState()
-      ctx = authState.context
-    }
+    const ctx = showApple ? (await this.refreshAppleAuthState()).context : null
 
     render(
       <Command command={this}>
@@ -39,7 +34,7 @@ export default class AppleApiKeyStatus extends BaseAuthenticatedCommand<typeof A
           queryProps={{platform: Platform.IOS, type: CredentialsType.KEY}}
         />
 
-        {showApple && <AppleApiKeysTable ctx={ctx} />}
+        {ctx && <AppleApiKeysTable ctx={ctx} />}
       </Command>,
     )
   }

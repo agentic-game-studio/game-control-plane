@@ -1,5 +1,4 @@
 import {Box} from 'ink'
-import React from 'react'
 
 import {Title} from '@cli/components/index.js'
 import {useResponsive} from '@cli/utils/index.js'

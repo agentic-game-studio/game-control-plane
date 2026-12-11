@@ -31,7 +31,7 @@ export const CreateGame = (props: StepProps): JSX.Element => {
   const [gameInfo, setGameInfo] = useState<EditableProject | null>(null)
   const [showForm, setShowForm] = useState(false)
   const {command} = useContext(CommandContext)
-  const {game, setGameId} = useContext(GameContext)
+  const {setGameId} = useContext(GameContext)
 
   // Populate the form with the game info (if game already exists)
   const handleLoad = async () => {
@@ -85,7 +85,7 @@ export const CreateGame = (props: StepProps): JSX.Element => {
       // Update the context value for the other components in the wizard
       setGameId(project.id)
       props.onComplete()
-    } catch (error: any) {
+    } catch (error) {
       props.onError(error as Error)
     }
   }

@@ -18,7 +18,7 @@ import {getShortUUID, useSafeInput, useShip} from '@cli/utils/index.js'
 
 interface Props {
   onComplete: (completedJobs: Job[]) => void
-  onError: (error: any) => void
+  onError: (error: Error) => void
 }
 
 export const Ship = ({onComplete, onError}: Props): JSX.Element => {
@@ -87,7 +87,7 @@ export const Ship = ({onComplete, onError}: Props): JSX.Element => {
   useEffect(() => {
     if (!isComplete) return
     setTimeout(() => {
-      failedJobs.length === 0 ? onComplete(successJobs) : onError('One or more jobs failed')
+      failedJobs.length === 0 ? onComplete(successJobs) : onError(new Error('One or more jobs failed'))
     }, 500)
   }, [isComplete])
 

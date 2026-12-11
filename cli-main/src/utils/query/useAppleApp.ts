@@ -1,3 +1,4 @@
+import type {RequestContext} from '@expo/apple-utils'
 import type {App} from '@expo/apple-utils'
 import {UseQueryResult, useQuery} from '@tanstack/react-query'
 
@@ -5,7 +6,7 @@ import {App as AppleApp} from '@cli/apple/expo.js'
 import {ScalarDict} from '@cli/types'
 
 export interface AppleAppQueryProps {
-  ctx: any
+  ctx: RequestContext
   iosBundleId?: string
 }
 

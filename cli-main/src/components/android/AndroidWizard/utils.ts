@@ -1,3 +1,5 @@
+import type {Command as OclifCommand} from '@oclif/core'
+
 import {getGoogleStatus, getProject, getProjectCredentials} from '@cli/api/index.js'
 import {BaseCommand} from '@cli/baseCommands/baseCommand.js'
 import {BuildType, CredentialsType, Platform} from '@cli/types/index.js'
@@ -68,7 +70,7 @@ export interface StatusFlags {
 
 // Get the values needed to determine the status of each step at the same time
 // Needs the command context to get the project config
-export const getStatusFlags = async (cmd: BaseCommand<any>): Promise<StatusFlags> => {
+export const getStatusFlags = async (cmd: BaseCommand<typeof OclifCommand>): Promise<StatusFlags> => {
   // Get the project config if there from the current working directory
   const projectConfig = cmd.getProjectConfigSafe()
   const projectId = projectConfig.project?.id

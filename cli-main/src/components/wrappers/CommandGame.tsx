@@ -1,3 +1,4 @@
+import type {Command as OclifCommand} from '@oclif/core'
 import React from 'react'
 
 import {BaseAuthenticatedCommand} from '@cli/baseCommands/baseAuthenticatedCommand.js'
@@ -7,7 +8,7 @@ import {GameContext, GameProvider} from '@cli/components/context/GameProvider.js
 import {Command, CommandProps} from './Command.js'
 
 interface Props extends CommandProps {
-  command: BaseAuthenticatedCommand<any>
+  command: BaseAuthenticatedCommand<typeof OclifCommand>
 }
 
 const CommandGameErrorBoundary = ({children}: {children: React.ReactNode}) => {

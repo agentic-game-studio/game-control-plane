@@ -1,3 +1,4 @@
+import type {RequestContext} from '@expo/apple-utils'
 import type {Certificate as Cert} from '@expo/apple-utils'
 import {UseQueryResult, useQuery} from '@tanstack/react-query'
 import {DateTime} from 'luxon'
@@ -7,7 +8,7 @@ import {ScalarDict, UserCredential} from '@cli/types'
 import {getShortDate, getShortUUID} from '@cli/utils/index.js'
 
 export interface AppleCertificatesQueryProps {
-  ctx: any
+  ctx: RequestContext
 }
 
 export type AppleCertificateQueryResponse = Cert[]

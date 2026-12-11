@@ -38,8 +38,8 @@ export default class GameBuildList extends BaseGameCommand<typeof GameBuildList>
     const game = await this.getGame()
 
     const {flags} = this
-    const {gameId, ...otherFlags} = flags
-    const params = otherFlags as PageAndSortParams
+    const {order, orderBy, pageNumber, pageSize} = flags
+    const params = {order, orderBy, pageNumber, pageSize} as PageAndSortParams
 
     const queryProps = {
       projectId: game.id,

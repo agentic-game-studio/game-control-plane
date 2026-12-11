@@ -1,4 +1,3 @@
-import React from 'react'
 
 import {ListWithTitle} from './ListWithTitle.js'
 

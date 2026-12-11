@@ -1,8 +1,10 @@
-import {Flags} from '@oclif/core'
-import {Command} from '@oclif/core'
 import fs from 'node:fs'
 import path from 'node:path'
+
+import {Flags} from '@oclif/core'
+import {Command} from '@oclif/core'
 import {findPreset, getBasePreset, getMajorVersion, type GodotMajorVersion, type Platform as GEPPlatform, loadExportPresets, saveExportPresets} from 'godot-export-presets'
+
 import {getGodotVersion, getProjectName} from '@cli/utils/local/godot-exec.js'
 
 const GEP_PLATFORMS = new Set(['android', 'ios'])

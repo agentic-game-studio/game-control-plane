@@ -24,12 +24,6 @@ export abstract class BaseCommand<T extends typeof Command> extends Command {
   protected args!: Args<T>
   protected flags!: Flags<T>
 
-  protected async catch(err: {exitCode?: number} & Error): Promise<any> {
-    // add any custom logic to handle errors from the command
-    // or simply return the parent class error handling
-    return super.catch(err)
-  }
-
   // Used in baseGameCommand and the other commands that need to ensure that the CWD is a Godot project
   protected ensureWeAreInAProjectDir(): void {
     if (!isCWDGodotGame()) {
@@ -50,11 +44,6 @@ export abstract class BaseCommand<T extends typeof Command> extends Command {
         exit: 1,
       })
     }
-  }
-
-  protected async finally(_: Error | undefined): Promise<any> {
-    // called after run and catch regardless of whether or not the command errored
-    return super.finally(_)
   }
 
   // Used in the apple commands to get the cookies from the auth file
@@ -167,7 +156,7 @@ export abstract class BaseCommand<T extends typeof Command> extends Command {
     this.args = args as Args<T>
 
     // We get the auth config once here so that the JWT is loaded
-    const authConfig = await this.getAuthConfig()
+    await this.getAuthConfig()
   }
 
   public async isAuthenticated(): Promise<boolean> {
@@ -175,7 +164,7 @@ export abstract class BaseCommand<T extends typeof Command> extends Command {
     return Boolean(authConfig.shipThisUser?.jwt)
   }
 
-  protected async refreshAppleAuthState(): Promise<any> {
+  protected async refreshAppleAuthState() {
     const cookies = await this.getAppleCookies()
 
     const rerunMessage = `Please run ${chalk.bold('shipthis apple login')} to authenticate with Apple.`

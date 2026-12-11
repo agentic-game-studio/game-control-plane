@@ -40,8 +40,8 @@ export default class GameJobList extends BaseGameCommand<typeof GameJobList> {
     const game = await this.getGame()
 
     const {flags} = this
-    const {gameId, ...otherFlags} = flags
-    const params = otherFlags as PageAndSortParams
+    const {order, orderBy, pageNumber, pageSize} = flags
+    const params = {order, orderBy, pageNumber, pageSize} as PageAndSortParams
 
     const jobListResponse = await getProjectJobs(game.id, params)
 

@@ -26,8 +26,8 @@ export function useGoogleStatusWatching({
   // The status that we receive over the websocket
   const [wsGoogleStatus, setWsGoogleStatus] = useState<GoogleStatusResponse | null>(null)
 
-  const listener: WebSocketListener = {
-    async eventHandler(pattern: string, data: any) {
+  const listener: WebSocketListener<GoogleStatusResponse> = {
+    async eventHandler(_pattern, data) {
       setWsGoogleStatus(data)
       if (onGoogleStatusUpdate) onGoogleStatusUpdate(data)
     },

@@ -3,11 +3,11 @@ import {queryProjectCredentials} from '@cli/utils/index.js'
 
 import type {LogFunction} from './types.d.js'
 
-export function formatProgressLog(
+export function formatProgressLog<B extends string, T extends string>(
   label: string,
-  data: {progress: number; elapsedSeconds: number; speedMBps: number; [key: string]: any},
-  bytesKey: 'writtenBytes' | 'loadedBytes',
-  totalKey: 'estimatedTotalBytes' | 'totalBytes',
+  data: {progress: number; elapsedSeconds: number; speedMBps: number} & Record<B | T, number>,
+  bytesKey: B,
+  totalKey: T,
   isEstimated = false,
 ): string {
   const elapsed = data.elapsedSeconds.toFixed(1)

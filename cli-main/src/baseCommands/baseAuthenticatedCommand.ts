@@ -26,7 +26,7 @@ export abstract class BaseAuthenticatedCommand<T extends typeof Command> extends
           exit: 1,
         })
       }
-    } catch (error: any) {
+    } catch (error) {
       if (error instanceof HandledError) {
         return this.error(error.message, {exit: 1})
       } else {

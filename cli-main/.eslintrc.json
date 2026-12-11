@@ -61,6 +61,10 @@
   },
   "overrides": [
     {
+      "files": ["src/commands/local/*.ts", "src/utils/local/godot-exec.ts"],
+      "rules": {"unicorn/filename-case": ["error", {"case": "kebabCase"}]}
+    },
+    {
       "files": ["test/**/*.ts", "test/**/*.tsx"],
       "rules": {
         "@typescript-eslint/no-unused-expressions": "off"

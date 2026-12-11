@@ -68,7 +68,7 @@ export async function ship({command, log, warnLog, shipFlags}: ShipOptions): Pro
     },
   })
 
-  let response: any
+  let response: Response
   let zipFileMd5 = ''
   let uploadTicket: UploadTicket | null = null
 

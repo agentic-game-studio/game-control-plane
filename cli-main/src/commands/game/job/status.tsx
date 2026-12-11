@@ -1,4 +1,5 @@
 import {Args, Flags} from '@oclif/core'
+import axios from 'axios'
 import {render} from 'ink'
 
 import {getJob} from '@cli/api/index.js'
@@ -30,8 +31,8 @@ export default class GameJobStatus extends BaseGameCommand<typeof GameJobStatus>
       const game = await this.getGame()
       const job = await getJob(this.args.job_id, game.id)
       return job
-    } catch (error: any) {
-      if (error?.response?.status === 404) {
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
         this.error('Job not found - please check you have access', {exit: 1})
       }
 

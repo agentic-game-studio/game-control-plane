@@ -15,14 +15,10 @@ import {
   getBuildSummary,
   getShortUUID,
   queryClient,
-  scriptDir,
   useAndroidServiceAccountTestResult,
   useBuilds,
   useSafeInput,
 } from '@cli/utils/index.js'
-
-
-const __dirname = scriptDir(import.meta)
 
 // Util to check if the app is based on key test result
 const getIsAppFound = (result?: KeyTestResult): boolean => {
@@ -43,7 +39,7 @@ interface Props extends StepProps {
   gameId: string
 }
 
-const Create = ({gameId, onComplete, onError, ...boxProps}: Props): JSX.Element => {
+const Create = ({gameId, onComplete, onError: _onError, ...boxProps}: Props): JSX.Element => {
   const {data: result, isFetching} = useAndroidServiceAccountTestResult({projectId: gameId})
   const {data: builds} = useBuilds({pageNumber: 0, projectId: gameId})
   const previousIsFound = useRef<boolean>(false)

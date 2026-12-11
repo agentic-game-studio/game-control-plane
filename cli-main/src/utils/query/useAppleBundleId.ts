@@ -1,3 +1,4 @@
+import type {RequestContext} from '@expo/apple-utils'
 import type {BundleId} from '@expo/apple-utils'
 import {UseQueryResult, useQuery} from '@tanstack/react-query'
 
@@ -6,7 +7,7 @@ import {Platform, ScalarDict} from '@cli/types'
 import {GODOT_CAPABILITIES, getGodotProjectCapabilities} from '@cli/utils/godot.js'
 
 export interface AppleBundleIdQueryProps {
-  ctx: any
+  ctx: RequestContext
   iosBundleId?: string
 }
 
@@ -14,14 +15,14 @@ export interface AppleBundleIdQueryProps {
 export type AppleBundleIdQueryResponse = {
   bundleId: BundleId | null
   bundleIdSummary: ScalarDict | null // for display
-  capabilities: any[] | null // list of capabilities in the bundleId
+  capabilities: Awaited<ReturnType<typeof getBundleIdCapabilities>> | null // list of capabilities in the bundleId
   capabilitiesTable: ScalarDict[] | null // capabilities in a table format
-  projectCapabilities: any[] | null // capabilities in the project
+  projectCapabilities: Awaited<ReturnType<typeof getGodotProjectCapabilities>> | null // capabilities in the project
   shouldSyncCapabilities: boolean | null // if the capabilities should be synced
 }
 
 // Tells us which capabilities are enabled the Apple BundleId
-export async function getBundleIdCapabilities(bundleId: BundleId): Promise<any[]> {
+export async function getBundleIdCapabilities(bundleId: BundleId) {
   const current = await bundleId.getBundleIdCapabilitiesAsync()
 
   const existing = []
