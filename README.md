@@ -66,7 +66,7 @@ Feature completeness for evaluators — each item maps to runnable code:
 
 ### Prerequisites
 
-- **Node.js 20+**, **pnpm 10+**
+- **Node.js 24+**, **pnpm 10+**
 - **LLM API key** — [Z.ai (GLM)](https://z.ai) and/or [Kimi](https://platform.moonshot.cn) — copy [`.env.example`](.env.example) → `.env`
 
 ### LLM providers (Z.ai vs Kimi)
