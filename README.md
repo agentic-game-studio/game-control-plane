@@ -28,7 +28,7 @@ Open the generated project in Godot and press F6 with `Main.tscn` open, or press
 
 Configure Cloudflare publishing as described below. Open **Open game booth** on the dashboard, then **Open arena display** and move that window to the gamepad screen. For separate devices, open `/booth` and `/arena` on the same Studio installation. Both use the same booth on one API process.
 
-The visitor chooses a theme, optionally selects a PNG or JPEG, and presses **Build and share my game** to publish the game and its photo-derived character. For a narrated repair, enable the deliberate demo fault before submitting. The operator screen shows Godot’s attempt report, captured failure frame, and geometry correction. The arena keeps the previous game until the next deployment passes verification. Each visitor tab keeps its own QR. If publication fails after Godot passes, use **Retry publishing this booth game** to publish the same verified run. The previous game stays on the arena during the retry.
+The visitor chooses a theme, optionally selects a PNG or JPEG, and presses **Build and share my game** to publish the game and its photo-derived character. For a narrated repair, enable the deliberate demo fault before submitting. The operator screen shows Godot’s attempt report, captured failure frame, and geometry correction. The arena keeps the previous game until the next deployment passes verification. Each visitor tab keeps its own QR. If the API restarts during a build, the visitor station shows the interruption. Select the photo again and start a new build. If publication fails after Godot passes, use **Retry publishing this booth game** to publish the same verified run. The previous game stays on the arena during the retry.
 
 Click the arena game to give it focus. Move with the left stick or D-pad and use the south face button to jump or replay.
 
@@ -42,7 +42,7 @@ Choose **Publish game to Cloudflare** on a verified run in the dashboard, or use
 pnpm --filter @game-studio/api factory:publish --run /absolute/path/to/run-directory
 ```
 
-After a run passes, its result offers **Download HTML5 ZIP** and **Download editable Godot project ZIP**. Extract the Godot ZIP, import its root `project.godot` in Godot 4, and press F6 on `Main.tscn` or F5 to play. The archive includes the verified level, sprite sheets, scenes, and GDScript. Both downloads also work before publishing to Cloudflare.
+After a run passes, its result offers **Download HTML5 ZIP** and **Download editable Godot project ZIP**. Extract the Godot ZIP, import its root `project.godot` in Godot 4, and press F6 on `Main.tscn` or F5 to play. The archive includes the verified level, sprite sheets, scenes, and GDScript. New runs record the four game images used in the playtest. If you edit one before downloading or publishing, restore the verified image or start a new run. Both downloads also work before publishing to Cloudflare.
 
 To write a ZIP from the CLI, run `pnpm --filter @game-studio/api factory:export --run /absolute/path/to/run-directory --format godot --output /absolute/path/to/project.zip`. Use `--format html5` for the browser build.
 
@@ -62,7 +62,7 @@ The multi-file creative starts at the root `index.html`. The serving SDK supplie
 
 For a portable HTML5 folder, run `pnpm --filter @game-studio/api factory:export --run /absolute/path/to/run-directory --output /absolute/path/to/site`. Serve that folder over HTTP or HTTPS with `.wasm` served as `application/wasm`.
 
-The publisher builds from the trusted platformer template and playtests the export input again. It checks that Cloudflare serves the matching game data before returning the link. The run keeps the deployed files and receipt. The CLI also writes `play-on-mobile.png`. Open the URL or scan the QR on a phone and use the on-screen movement and jump controls.
+The publisher builds from the trusted platformer template and playtests the export input again. Before returning the link, it checks the bytes Cloudflare serves for the HTML page, JavaScript loader, game pack, and WebAssembly runtime against the local export. The run keeps the deployed files and receipt. The CLI also writes `play-on-mobile.png`. Open the URL or scan the QR on a phone and use the on-screen movement and jump controls.
 
 ---
 

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -118,3 +118,63 @@ it.skipIf(!process.env.GODOT_BIN && !installed)("serializes booth runs and keeps
     await rm(dir, { recursive: true, force: true });
   }
 }, 75000);
+
+it("reports an admitted build interrupted before verification after restarting the API process", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "factory-booth-interrupted-"));
+  const dataDir = path.join(dir, "data");
+  vi.stubEnv("DATA_DIR", dataDir);
+  vi.stubEnv("WORKSPACE_DIR", path.join(dir, "workspace"));
+  vi.stubEnv("API_SECRET", "booth-test-api-secret");
+  vi.stubEnv("ZAI_API_KEY", "test");
+  const requestId = "490d8575-ed01-40c5-8156-15c6568aa5c3";
+  const active = { runId: "run-a555ec14-a627-46da-b75b-f0f7cd88eb14",
+    url: "https://1234abcd.booth.pages.dev", qrDataUrl: "data:image/png;base64,dGVzdA==" };
+  try {
+    await mkdir(dataDir);
+    await writeFile(path.join(dataDir, "factory-booth-active.json"), JSON.stringify({ active }));
+    const stopped = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+      import { startBooth } from "./src/services/factory-booth.ts";
+      const state = await startBooth({ theme: "space", share: true, injectDemoBug: false, requestId: "${requestId}" });
+      process.exit(state?.phase === "building" ? 0 : 1);
+    `], { cwd: new URL("../../", import.meta.url), encoding: "utf8", timeout: 15000 });
+    expect(stopped.status, stopped.stderr).toBe(0);
+    vi.resetModules();
+    const { readBooth, readBoothPublication } = await import("./factory-booth.js");
+    expect(await readBooth()).toMatchObject({ phase: "failed", requestId, active, error: expect.stringMatching(/start a new build/i) });
+    expect(await readBoothPublication(requestId)).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("admits the same visitor after a failed checkpoint write and keeps already admitted requests idempotent", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "factory-booth-admission-"));
+  const dataDir = path.join(dir, "data");
+  vi.stubEnv("DATA_DIR", dataDir);
+  vi.stubEnv("WORKSPACE_DIR", path.join(dir, "workspace"));
+  vi.stubEnv("API_SECRET", "booth-test-api-secret");
+  vi.stubEnv("ZAI_API_KEY", "test");
+  vi.resetModules();
+  const { readBooth, startBooth } = await import("./factory-booth.js");
+  const request = { theme: "space", share: true, injectDemoBug: false, characterImage: Buffer.from("invalid photo").toString("base64"),
+    requestId: "0afa79a8-8b3d-4a3c-b2a6-a552a2bb89e5" } as const;
+  try {
+    expect((await readBooth()).phase).toBe("idle");
+    const tempFile = path.join(dataDir, "factory-booth-active.json.tmp");
+    await mkdir(tempFile);
+    await expect(startBooth(request)).rejects.toMatchObject({ code: "EISDIR" });
+    await rm(tempFile, { recursive: true });
+    expect(await startBooth(request)).toMatchObject({ phase: "building", requestId: request.requestId });
+    await vi.waitFor(async () => expect((await readBooth()).phase).toBe("failed"));
+    const nextId = "625d47b1-403a-4af9-a743-13e6ee7403ef";
+    expect(await startBooth({ ...request, requestId: nextId })).toMatchObject({ phase: "building", requestId: nextId });
+    await vi.waitFor(async () => expect((await readBooth()).phase).toBe("failed"));
+    vi.resetModules();
+    const rebooted = await import("./factory-booth.js");
+    expect(await rebooted.startBooth(request)).toMatchObject({ phase: "failed", requestId: nextId });
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

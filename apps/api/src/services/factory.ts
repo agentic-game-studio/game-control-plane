@@ -1,3 +1,4 @@
+import { hash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
@@ -13,6 +14,7 @@ import { newId } from "../utils/ids.js";
 const template = fileURLToPath(new URL("../../../../templates/platformer_2d/", import.meta.url));
 const exec = promisify(execFile);
 const MAX_REPAIRS = 3;
+export const factoryAssetNames = ["player", "enemy", "tileset", "background"] as const;
 
 export function godotExecutable(configured?: string): string {
   if (configured) return configured;
@@ -67,6 +69,10 @@ export async function compileAndVerify(input: unknown, runsDir: string, binary: 
     throw error;
   }
   const result: FactoryRunResult = { projectId: spec.projectId, runId, projectPath, passed: false, attempts: [] };
+  const assetDigests = Object.fromEntries(await Promise.all(factoryAssetNames.map(async name => {
+    const bytes = await fs.readFile(path.join(projectPath, "assets", name + ".png"));
+    return [name, hash("sha256", bytes)];
+  })));
   const levelFile = path.join(projectPath, "level_spec.json");
   for (let attempt = 1; attempt <= MAX_REPAIRS + 1; attempt++) {
     const evidence = path.join(runDir, `attempt-${attempt}`);
@@ -107,6 +113,6 @@ export async function compileAndVerify(input: unknown, runsDir: string, binary: 
     result.passed = report.passed;
     if (report.passed || !record.patch) break;
   }
-  await writeJson(path.join(runDir, "result.json"), result);
+  await writeJson(path.join(runDir, "result.json"), { ...result, assetDigests });
   return result;
 }

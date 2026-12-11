@@ -134,6 +134,16 @@ it.skipIf(!hasGodot)("packages the verified level and editable sources without w
   expect(JSON.parse(Buffer.from(files["level_spec.json"]).toString())).toEqual(spec);
 });
 
+it.skipIf(!hasGodot)("rejects a recolored character even when its verified hitbox is unchanged", async () => {
+  const root = await temp();
+  const result = await compileAndVerify(createPlatformerSpec("asset-identity", false), root, binary);
+  const run = path.dirname(result.projectPath);
+  const file = path.join(result.projectPath, "assets", "player.png");
+  const original = await fs.readFile(file);
+  await fs.writeFile(file, await sharp(original).negate({ alpha: false }).png().toBuffer());
+  await expect(exportFactoryArchive(run, binary, "godot")).rejects.toThrow(/player.png has changed/);
+});
+
 it("enforces the decimal ad ZIP limit and requires an HTTPS click destination", async () => {
   expect(() => checkAdSize(4_999_999)).not.toThrow();
   expect(() => checkAdSize(5_000_000)).toThrow(/5,000,000/);

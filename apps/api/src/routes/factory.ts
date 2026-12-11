@@ -10,7 +10,7 @@ import { boothRequestIdSchema, boothRequestSchema, boothRetrySchema, readBooth, 
 import { factoryRunsDirectory, readFactoryFailureFrames } from "../services/factory-workspace.js";
 import { compileAndVerify, godotExecutable } from "../services/factory.js";
 import { characterImageSchema, characterPromptSchema, CharacterProviderError, generateFactoryCharacter } from "../services/factory-character.js";
-import { AdPackageError, exportFactoryArchive } from "../services/factory-web-export.js";
+import { AdPackageError, exportFactoryArchive, FactorySnapshotChangedError } from "../services/factory-web-export.js";
 import { FactoryPublishError, publishFactoryRun, readFactoryPublication } from "../services/factory-publish.js";
 import { PhotoSegmentationError } from "../services/factory-photo.js";
 import { InvalidSpriteError } from "../services/factory-sprites.js";
@@ -173,7 +173,7 @@ factoryRouter.post("/runs/:id/:runId/publish", verifiedRun, async (_req, res, ne
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT" && (error as NodeJS.ErrnoException).syscall === "open") {
       res.status(404).json({ success: false, error: "Factory run or export asset not found." });
-    } else if (error instanceof FactoryPublishError) {
+    } else if (error instanceof FactoryPublishError || error instanceof FactorySnapshotChangedError) {
       res.status(error.status).json({ success: false, error: error.message });
     } else {
       next(error);
@@ -192,7 +192,7 @@ factoryRouter.get("/runs/:id/:runId/downloads/:format", verifiedRun, async (req,
       typeof req.query.clickUrl === "string" ? req.query.clickUrl : undefined);
     res.attachment(`${req.params.id}-${format}.zip`).send(archive);
   } catch (error) {
-    if (error instanceof AdPackageError) res.status(error.status).json({ success: false, error: error.message });
+    if (error instanceof AdPackageError || error instanceof FactorySnapshotChangedError) res.status(error.status).json({ success: false, error: error.message });
     else next(error);
   }
 });

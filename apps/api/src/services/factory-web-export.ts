@@ -1,3 +1,4 @@
+import { hash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
@@ -12,6 +13,7 @@ import { gzip } from "node:zlib";
 import { gameSpecSchema, qaFailureReportSchema } from "@game-studio/config";
 import { z } from "zod";
 import sharp from "sharp";
+import { factoryAssetNames } from "./factory.js";
 import { alphaBounds } from "./factory-sprites.js";
 
 const exec = promisify(execFile);
@@ -19,6 +21,7 @@ const compress = promisify(gzip);
 const template = fileURLToPath(new URL("../../../../templates/platformer_2d/", import.meta.url));
 const manifestSchema = z.object({
   runId: z.string(), projectId: z.string(), projectPath: z.string(), passed: z.literal(true),
+  assetDigests: z.record(z.string().regex(/^[a-f0-9]{64}$/)).optional(),
   attempts: z.array(z.object({ report: qaFailureReportSchema })).min(1).max(4),
 });
 
@@ -39,6 +42,10 @@ async function readFile(file: string, limit: number) {
 
 async function readJson(file: string) {
   return JSON.parse((await readFile(file, 1024 * 1024)).toString("utf8"));
+}
+
+export class FactorySnapshotChangedError extends Error {
+  readonly status = 409;
 }
 
 async function copyVerifiedSnapshot(runDir: string, snapshot: string) {
@@ -63,7 +70,7 @@ async function copyVerifiedSnapshot(runDir: string, snapshot: string) {
   if (spec.projectId !== manifest.projectId) throw new Error("Verified run and project IDs differ.");
 
   const winningSpec = gameSpecSchema.parse(await readJson(path.join(evidence, "level_spec.json")));
-  if (!isDeepStrictEqual(winningSpec, spec)) throw new Error("The level spec has changed since the verified playtest.");
+  if (!isDeepStrictEqual(winningSpec, spec)) throw new FactorySnapshotChangedError("The level spec has changed since the verified playtest.");
   // Recompile old runs using today's trusted template, including its mobile controls.
   // Executable files in the editable project never enter this snapshot.
   const trustedFiles = (await fs.readdir(template)).filter(file =>
@@ -71,9 +78,12 @@ async function copyVerifiedSnapshot(runDir: string, snapshot: string) {
   await fs.mkdir(path.join(snapshot, "assets"), { recursive: true });
   for (const file of trustedFiles) await fs.copyFile(path.join(template, file), path.join(snapshot, file));
   // No imports, plugins, caches, autoloads or scripts are copied from the editable workspace.
-  for (const actor of ["player", "enemy", "tileset", "background"] as const) {
+  for (const actor of factoryAssetNames) {
     const file = actor + ".png";
     const bytes = await readFile(path.join(game, "assets", file), 16 * 1024 * 1024);
+    if (manifest.assetDigests && manifest.assetDigests[actor] !== hash("sha256", bytes)) {
+      throw new FactorySnapshotChangedError(file + " has changed since the verified playtest. Restore the verified asset or build a new run.");
+    }
     const png = sharp(bytes, { limitInputPixels: 16_000_000, failOn: "warning" });
     const meta = await png.metadata();
     if (meta.format !== "png" || (meta.pages ?? 1) !== 1) throw new Error("Invalid factory PNG: " + file);

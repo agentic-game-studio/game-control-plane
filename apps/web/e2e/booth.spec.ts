@@ -1,3 +1,4 @@
+import { crc32 } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import type { BoothState } from "@game-studio/types";
 
@@ -139,4 +140,44 @@ test("a returning station recovers a publication it missed while a later game pl
   await expect(link).toHaveAttribute("href", missed.url);
   await expect(page.getByText("Verified playable · ready to play")).toBeVisible();
   expect(lookups).toBe(1);
+});
+
+test("the booth preserves small artwork on a large canvas and strips PNG metadata", async ({ page }) => {
+  const booth: BoothState = { active: null, phase: "idle", demo: false, failureFrames: {}, attempts: [] };
+  await page.route("**/api/factory/booth", route => route.fulfill({ json: { success: true, data: booth } }));
+  await page.route("**/api/factory/booth/runs", route => route.fulfill({ status: 202, json: { success: true, data: booth } }));
+  await page.goto("/booth");
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 2400;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "white";
+    context.fillRect(0, 0, 2400, 2400);
+    context.fillStyle = "blue";
+    context.fillRect(800, 1200, 3, 10);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const png = Buffer.from(base64, "base64");
+  const metadata = Buffer.from("tEXtComment\0private-character-metadata");
+  const length = Buffer.alloc(4), checksum = Buffer.alloc(4);
+  length.writeUInt32BE(metadata.length - 4);
+  checksum.writeUInt32BE(crc32(metadata));
+  const buffer = Buffer.concat([png.subarray(0, -12), length, metadata, checksum, png.subarray(-12)]);
+  await page.getByLabel(/Character photo/).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer });
+
+  const posted = page.waitForRequest("**/api/factory/booth/runs");
+  await page.getByRole("button", { name: "Build and share my game" }).click();
+  const uploaded = Buffer.from((await posted).postDataJSON().characterImage, "base64");
+  expect(uploaded.includes(Buffer.from("private-character-metadata"))).toBe(false);
+  expect([uploaded.readUInt32BE(16), uploaded.readUInt32BE(20)]).toEqual([2400, 2400]);
+  const pixels = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + data;
+    await image.decode();
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.drawImage(image, 799, 1200, 5, 1, 0, 0, 5, 1);
+    return Array.from(context.getImageData(0, 0, 5, 1).data);
+  }, uploaded.toString("base64"));
+  const blue = [0, 0, 255, 255], white = [255, 255, 255, 255];
+  expect(pixels).toEqual([...white, ...blue, ...blue, ...blue, ...white]);
 });

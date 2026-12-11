@@ -1,5 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+import { createGunzip } from "node:zlib";
 import { cp, lstat, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -28,7 +31,7 @@ export class FactoryPublishError extends Error {
 
 const active = new Map<string, Promise<FactoryPublication>>();
 
-function hashPack(bytes: Uint8Array) {
+function sha256(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
@@ -57,22 +60,33 @@ export async function readFactoryPublication(runDir: string) {
   return receipt?.verified ? withQR(receipt.url) : undefined;
 }
 
-async function verifyPublishedBuild(receipt: Receipt) {
+async function verifyPublishedBuild(receipt: Receipt, archive: string) {
+  const wasm = createHash("sha256").setEncoding("hex");
+  await pipeline(createReadStream(path.join(archive, "index.wasm.gz")), createGunzip(), wasm);
+  const expected = new Map([
+    ["/", sha256(await readFile(path.join(archive, "index.html")))],
+    ["/index.js", sha256(await readFile(path.join(archive, "index.js")))],
+    ["/index.pck", receipt.packDigest],
+    ["/index.wasm", String(wasm.read())],
+  ]);
   for (let attempt = 0; attempt < 10; attempt++) {
     if (attempt) await delay(2000);
-    try {
-      const options = { signal: AbortSignal.timeout(8000), redirect: "error" as const };
-      const [pack, page, wasm] = await Promise.all([
-        fetch(receipt.url + "/index.pck", options),
-        fetch(receipt.url + "/", options),
-        fetch(receipt.url + "/index.wasm", { ...options, method: "HEAD" }),
-      ]);
-      const [bytes, html] = await Promise.all([pack.arrayBuffer(), page.text()]);
-      if (pack.ok && page.ok && wasm.ok && wasm.headers.get("content-type")?.startsWith("application/wasm")
-        && /const GODOT_THREADS_ENABLED\s*=\s*false/.test(html) && hashPack(new Uint8Array(bytes)) === receipt.packDigest) return;
-    } catch {
-      // A new Pages deployment can take a moment to resolve or reach the edge.
-    }
+    await Promise.all([...expected].map(async ([resource, digest]) => {
+      try {
+        const response = await fetch(receipt.url + resource, { signal: AbortSignal.timeout(15000), redirect: "error" });
+        if (!response.ok || !response.body || (resource === "/index.wasm" && !response.headers.get("content-type")?.startsWith("application/wasm"))) {
+          await response.body?.cancel();
+          return;
+        }
+        const hash = createHash("sha256");
+        const reader = response.body.getReader();
+        for (let part = await reader.read(); !part.done; part = await reader.read()) hash.update(part.value);
+        if (hash.digest("hex") === digest) expected.delete(resource);
+      } catch {
+        // A new deployment may be only partially available at the edge.
+      }
+    }));
+    if (!expected.size) return;
   }
   throw new FactoryPublishError(502, "Cloudflare has accepted the deployment, but the hosted build could not be verified. Retry publication to check it again.");
 }
@@ -88,7 +102,7 @@ async function publish(runDir: string, binary: string) {
     const site = path.join(staging, "site");
     try {
       await exportVerifiedWeb(runDir, site, binary);
-      const packDigest = hashPack(await readFile(path.join(site, "index.pck")));
+      const packDigest = sha256(await readFile(path.join(site, "index.pck")));
       await cp(site, archiveSource, { recursive: true, errorOnExist: true, force: false });
       // Use a clean cwd so Wrangler cannot include unrelated repository functions or config.
       const { stdout } = await exec(process.env.WRANGLER_BIN || "wrangler", [
@@ -107,10 +121,10 @@ async function publish(runDir: string, binary: string) {
       if (!receipt) await rm(archiveSource, { recursive: true, force: true });
     }
   }
+  const archive = path.join(runDir, new URL(receipt.url).hostname.split(".")[0] + "-web");
   if (receipt.stagedSite) {
     // The accepted deployment is checkpointed before moving its files. Resume the
     // move on retry, including when the process stopped immediately after rename.
-    const archive = path.join(runDir, new URL(receipt.url).hostname.split(".")[0] + "-web");
     try {
       await rename(path.join(runDir, receipt.stagedSite), archive);
     } catch (error) {
@@ -119,7 +133,7 @@ async function publish(runDir: string, binary: string) {
     receipt = { url: receipt.url, packDigest: receipt.packDigest, verified: false };
   }
   if (!receipt.verified) {
-    await verifyPublishedBuild(receipt);
+    await verifyPublishedBuild(receipt, archive);
     await storeReceipt(runDir, { ...receipt, verified: true });
   }
   return withQR(receipt.url);

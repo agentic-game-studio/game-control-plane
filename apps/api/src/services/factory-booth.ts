@@ -27,7 +27,11 @@ const activeSchema = visitor.extend({
   url: z.string().regex(/^https:\/\/[0-9a-f]{8}\.[a-z0-9-]+\.pages\.dev$/),
   qrDataUrl: z.string().startsWith("data:image/png;base64,"),
 }).nullable();
-const checkpoint = z.object({ active: activeSchema, pending: visitor.optional() });
+const checkpoint = z.object({
+  active: activeSchema,
+  building: z.object({ requestId: boothRequestIdSchema.optional() }).optional(),
+  pending: visitor.optional(),
+});
 const activeFile = "factory-booth-active.json";
 const projectId = "ces-booth";
 let initialized: Promise<void> | undefined;
@@ -38,7 +42,7 @@ function visitorFile(requestId: string) {
   return "factory-booth-visitor-" + boothRequestIdSchema.parse(requestId) + ".json";
 }
 
-// Undefined means the request was never admitted. Null means it has no successful publication.
+// A historical record is null for a request that never published. The current request lives in the booth checkpoint.
 async function readVisitorRecord(requestId: string) {
   try {
     return activeSchema.parse(await readData(visitorFile(requestId)));
@@ -57,7 +61,7 @@ export async function readBoothPublication(requestId: string): Promise<BoothStat
 export async function readBooth(): Promise<BoothState> {
   initialized ??= getOrCreateData<unknown>(activeFile, () => null).then(async value => {
     // Older installations saved the active publication directly.
-    const { active, pending } = checkpoint.or(activeSchema.transform(active => ({ active, pending: undefined }))).parse(value);
+    const { active, pending, building } = checkpoint.or(activeSchema.transform(active => ({ active, pending: undefined, building: undefined }))).parse(value);
     if (pending) {
       state = { ...state, phase: "failed", active, requestId: pending.requestId, pendingRunId: pending.runId,
         error: "Publication was interrupted. Retry to recover this game." };
@@ -68,6 +72,9 @@ export async function readBooth(): Promise<BoothState> {
       } catch (error) {
         logger.error({ err: error, runId: pending.runId }, "Could not restore booth publication");
       }
+    } else if (building) {
+      state = { ...state, phase: "failed", active, requestId: building.requestId,
+        error: "This game did not finish verification. Select your photo again if you used one, then start a new build." };
     } else if (active) {
       state = { ...state, phase: "ready", active, requestId: active.requestId };
     }
@@ -130,18 +137,19 @@ function runInBackground(operation: Promise<void>) {
 export async function startBooth(request: BoothRequest): Promise<BoothState | undefined> {
   await readBooth();
   return withFileLock("factory-booth-admission", async () => {
-    if (request.requestId && state.requestId === request.requestId) return state;
+    if (request.requestId && (state.requestId === request.requestId || state.active?.requestId === request.requestId)) return state;
     if (busy) return;
     busy = true;
     try {
-      if (request.requestId) {
-        if (await readVisitorRecord(request.requestId) !== undefined) {
-          busy = false;
-          return state;
-        }
-        await writeData(visitorFile(request.requestId), null);
+      if (request.requestId && await readVisitorRecord(request.requestId) !== undefined) {
+        busy = false;
+        return state;
       }
-      if (state.pendingRunId) await writeData(activeFile, { active: state.active });
+      // Archive the outgoing request before replacing its checkpoint. A failed write leaves the incoming ID free to retry.
+      if (state.requestId && state.requestId !== state.active?.requestId) {
+        await getOrCreateData(visitorFile(state.requestId), () => null);
+      }
+      await writeData(activeFile, { active: state.active, building: { requestId: request.requestId } });
       state = { phase: "building", active: state.active, requestId: request.requestId, attempts: [], failureFrames: {}, demo: request.injectDemoBug };
       runInBackground(buildBooth(request));
       return state;

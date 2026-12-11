@@ -42,27 +42,42 @@ async function rgba(pipeline: ReturnType<typeof sharp>): Promise<Raster> {
   return { data, width: info.width, height: info.height };
 }
 
-/** Remove only edge-connected pixels when most of the border has one color. */
-function removePlainBackground({ data, width, height }: Raster) {
+function borderPixels({ width, height }: Raster) {
   const border: number[] = [];
   for (let x = 0; x < width; x++) border.push(x, (height - 1) * width + x);
   for (let y = 1; y < height - 1; y++) border.push(y * width, (y + 1) * width - 1);
 
+  return border;
+}
+
+const backgroundTolerance = 24;
+
+function matchesBackground(data: Buffer, pixel: number, color: number[]) {
+  return color.every((value, c) => Math.abs(data[pixel * 4 + c] - value) <= backgroundTolerance);
+}
+
+function plainBackground(preview: Raster) {
+  const { data } = preview;
+  const border = borderPixels(preview);
   const colors = [0, 1, 2].map(channel => {
     const values = border.map(pixel => data[pixel * 4 + channel]).sort((a, b) => a - b);
     return values[Math.floor(values.length / 2)];
   });
-  const matches = (pixel: number) => colors.every((value, c) => Math.abs(data[pixel * 4 + c] - value) <= 24);
-  if (border.filter(matches).length < border.length * 0.7) return false;
+  return border.filter(pixel => matchesBackground(data, pixel, colors)).length >= border.length * 0.7 ? colors : undefined;
+}
+
+/** Remove only edge-connected background, keeping enclosed details in the artwork. */
+function removePlainBackground(image: Raster, color: number[]) {
+  const { data, width, height } = image;
   const queue = new Int32Array(width * height);
   let count = 0;
   function enqueue(pixel: number) {
-    if (data[pixel * 4 + 3] && matches(pixel)) {
+    if (data[pixel * 4 + 3] && matchesBackground(data, pixel, color)) {
       data[pixel * 4 + 3] = 0;
       queue[count++] = pixel;
     }
   }
-  for (const pixel of border) enqueue(pixel);
+  for (const pixel of borderPixels(image)) enqueue(pixel);
   for (let i = 0; i < count; i++) {
     const pixel = queue[i];
     if (pixel >= width) enqueue(pixel - width);
@@ -70,7 +85,6 @@ function removePlainBackground({ data, width, height }: Raster) {
     if (pixel % width > 0) enqueue(pixel - 1);
     if (pixel % width < width - 1) enqueue(pixel + 1);
   }
-  return true;
 }
 
 async function decodeUpload(source: Buffer): Promise<Raster> {
@@ -99,8 +113,17 @@ async function readSubject(source: Buffer): Promise<Raster> {
   let image = await decodeUpload(source);
   if (!hasTransparency(image)) {
     const preview = await rgba(raw(image).resize({ width: 384, height: 384, fit: "inside", withoutEnlargement: true }));
-    if (removePlainBackground(preview)) {
-      image = preview;
+    const background = plainBackground(preview);
+    if (background) {
+      // Trim large plain margins at source resolution so sampling cannot erase a small logo.
+      if ((image.width > 384 || image.height > 384) && Math.min(image.width, image.height) >= 3) {
+        const [r, g, b] = background;
+        image = await rgba(raw(image).trim({ background: { r, g, b }, threshold: backgroundTolerance, lineArt: true })
+          .resize({ width: 384, height: 384, fit: "inside", withoutEnlargement: true }));
+      } else {
+        image = preview;
+      }
+      removePlainBackground(image, background);
     } else {
       image = await rgba(sharp(await isolatePhotoSubject(source), { limitInputPixels: MAX_PIXELS }));
       if (!hasTransparency(image)) throw new InvalidSpriteError("Could not separate the subject from its background.");

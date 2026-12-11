@@ -76,6 +76,17 @@ describe("factory sprite preparation", () => {
     expect(pixels.some((_, i) => i % 4 === 0 && pixels[i] < 70 && pixels[i + 1] > 200 && pixels[i + 2] < 100)).toBe(true);
   });
 
+  it("keeps a small opaque logo and its hitbox identical when the artwork has extra plain padding", async () => {
+    const mark = await raster(3, 10, "#0000ff");
+    const padded = (size: number) => sharp({ create: { width: size, height: size, channels: 3, background: "white" } })
+      .composite([{ input: mark, left: Math.floor(size / 3), top: Math.floor(size / 2) }]).png().toBuffer();
+    const tight = await generate(await padded(32));
+    const large = await generate(await padded(2400));
+    expect(large.spec.assets.playerSprite.hitbox).toEqual(tight.spec.assets.playerSprite.hitbox);
+    expect(large.player.equals(tight.player)).toBe(true);
+    expect(isolatePhotoSubject).not.toHaveBeenCalled();
+  });
+
   it("preserves an upright cutout's feet, color and transparent interior across all six poses", async () => {
     const data = Buffer.alloc(16 * 32 * 4);
     // A hollow green character with two narrow legs. Any suit pixels would add a second color.
