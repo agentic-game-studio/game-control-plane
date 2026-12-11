@@ -6,8 +6,8 @@ import { createPlatformerSpec, platformerThemeSchema } from "@game-studio/config
 import type { DashboardData, FactoryRunResult } from "@game-studio/types";
 import { loadConfig } from "../config.js";
 import { broadcastEvent, readData, updateData } from "../services/data-store.js";
-import { boothRequestSchema, readBooth, startBooth } from "../services/factory-booth.js";
-import { factoryRunsDirectory } from "../services/factory-workspace.js";
+import { boothRequestIdSchema, boothRequestSchema, boothRetrySchema, readBooth, readBoothPublication, retryBooth, startBooth } from "../services/factory-booth.js";
+import { factoryRunsDirectory, readFactoryFailureFrames } from "../services/factory-workspace.js";
 import { compileAndVerify, godotExecutable } from "../services/factory.js";
 import { characterImageSchema, characterPromptSchema, CharacterProviderError, generateFactoryCharacter } from "../services/factory-character.js";
 import { AdPackageError, exportFactoryArchive } from "../services/factory-web-export.js";
@@ -36,6 +36,19 @@ factoryRouter.get("/booth", async (_req, res, next) => {
   }
 });
 
+factoryRouter.get("/booth/publications/:requestId", async (req, res, next) => {
+  const id = boothRequestIdSchema.safeParse(req.params.requestId);
+  if (!id.success) {
+    res.status(400).json({ success: false, error: "Invalid visitor request ID." });
+    return;
+  }
+  try {
+    res.set("Cache-Control", "no-store").json({ success: true, data: await readBoothPublication(id.data) });
+  } catch (error) {
+    next(error);
+  }
+});
+
 factoryRouter.post("/booth/runs", async (req, res, next) => {
   const parsed = boothRequestSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -43,12 +56,30 @@ factoryRouter.post("/booth/runs", async (req, res, next) => {
     return;
   }
   try {
-    const started = startBooth(parsed.data);
+    const started = await startBooth(parsed.data);
     if (!started) {
       res.status(409).json({ success: false, error: "A booth run is already in progress." });
       return;
     }
-    res.status(202).json({ success: true, data: await started });
+    res.status(202).json({ success: true, data: started });
+  } catch (error) {
+    next(error);
+  }
+});
+
+factoryRouter.post("/booth/retry", async (req, res, next) => {
+  const parsed = boothRetrySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: "A verified booth run ID is required." });
+    return;
+  }
+  try {
+    const started = await retryBooth(parsed.data.runId);
+    if (!started) {
+      res.status(409).json({ success: false, error: "This booth run is no longer waiting for publication." });
+      return;
+    }
+    res.status(202).json({ success: true, data: started });
   } catch (error) {
     next(error);
   }
@@ -86,6 +117,7 @@ factoryRouter.post("/runs", async (req, res, next) => {
       return data;
     });
     broadcastEvent({ type: "project:updated", project: dashboard.projects.find(entry => entry.id === id)! });
+    result.failureFrames = await readFactoryFailureFrames(path.join(output, result.runId), result.attempts);
     res.status(201).json({ success: true, data: result });
   } catch (error) {
     if (error instanceof InvalidSpriteError) {
@@ -184,7 +216,9 @@ factoryRouter.get("/projects/:id/latest", async (req, res, next) => {
     }
     const manifest = resolveProjectWorkspace(path.join("playable-factory", current.id, current.latestFactoryRunId, "result.json"));
     const result: FactoryRunResult = JSON.parse(await readFile(manifest, "utf8"));
-    result.publication = await readFactoryPublication(path.dirname(manifest));
+    const runDir = path.dirname(manifest);
+    result.publication = await readFactoryPublication(runDir);
+    result.failureFrames = await readFactoryFailureFrames(runDir, result.attempts);
     res.json({ success: true, data: result });
   } catch (error) {
     next(error);

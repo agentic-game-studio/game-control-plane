@@ -4,36 +4,73 @@ import { createPlatformerSpec, platformerThemeSchema } from "@game-studio/config
 import type { BoothState } from "@game-studio/types";
 import { loadConfig } from "../config.js";
 import { logger } from "../utils/logger.js";
-import { broadcastEvent, getOrCreateData, writeData } from "./data-store.js";
+import { broadcastEvent, getOrCreateData, readData, withFileLock, writeData } from "./data-store.js";
 import { compileAndVerify, godotExecutable } from "./factory.js";
 import { characterImageSchema } from "./factory-character.js";
-import { FactoryPublishError, publishFactoryRun } from "./factory-publish.js";
+import { FactoryPublishError, publishFactoryRun, readFactoryPublication } from "./factory-publish.js";
 import { InvalidSpriteError } from "./factory-sprites.js";
 import { PhotoSegmentationError } from "./factory-photo.js";
 import { factoryRunsDirectory } from "./factory-workspace.js";
 
+export const boothRequestIdSchema = z.string().uuid();
 export const boothRequestSchema = z.object({
   theme: platformerThemeSchema.default("space"),
   injectDemoBug: z.boolean().default(false),
   characterImage: characterImageSchema.optional(),
   share: z.literal(true),
+  requestId: boothRequestIdSchema.optional(),
 }).strict();
 
-const activeSchema = z.object({
-  runId: z.string().regex(/^run-[0-9a-f-]{36}$/),
+export const boothRetrySchema = z.object({ runId: z.string().regex(/^run-[0-9a-f-]{36}$/) }).strict();
+const visitor = boothRetrySchema.extend({ requestId: boothRequestIdSchema.optional() });
+const activeSchema = visitor.extend({
   url: z.string().regex(/^https:\/\/[0-9a-f]{8}\.[a-z0-9-]+\.pages\.dev$/),
   qrDataUrl: z.string().startsWith("data:image/png;base64,"),
 }).nullable();
+const checkpoint = z.object({ active: activeSchema, pending: visitor.optional() });
 const activeFile = "factory-booth-active.json";
 const projectId = "ces-booth";
 let initialized: Promise<void> | undefined;
 let busy = false;
 let state: BoothState = { phase: "idle", demo: false, attempts: [], failureFrames: {}, active: null };
 
+function visitorFile(requestId: string) {
+  return "factory-booth-visitor-" + boothRequestIdSchema.parse(requestId) + ".json";
+}
+
+// Undefined means the request was never admitted. Null means it has no successful publication.
+async function readVisitorRecord(requestId: string) {
+  try {
+    return activeSchema.parse(await readData(visitorFile(requestId)));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+export async function readBoothPublication(requestId: string): Promise<BoothState["active"]> {
+  const current = await readBooth();
+  if (current.active?.requestId === requestId) return current.active;
+  return await readVisitorRecord(requestId) ?? null;
+}
+
 export async function readBooth(): Promise<BoothState> {
-  initialized ??= getOrCreateData(activeFile, () => null).then(value => {
-    const active = activeSchema.parse(value);
-    if (active) state = { ...state, phase: "ready", active };
+  initialized ??= getOrCreateData<unknown>(activeFile, () => null).then(async value => {
+    // Older installations saved the active publication directly.
+    const { active, pending } = checkpoint.or(activeSchema.transform(active => ({ active, pending: undefined }))).parse(value);
+    if (pending) {
+      state = { ...state, phase: "failed", active, requestId: pending.requestId, pendingRunId: pending.runId,
+        error: "Publication was interrupted. Retry to recover this game." };
+      try {
+        const runDir = path.join(await factoryRunsDirectory(projectId), pending.runId);
+        const published = await readFactoryPublication(runDir);
+        if (published) await activate({ ...pending, ...published });
+      } catch (error) {
+        logger.error({ err: error, runId: pending.runId }, "Could not restore booth publication");
+      }
+    } else if (active) {
+      state = { ...state, phase: "ready", active, requestId: active.requestId };
+    }
   }).catch(error => {
     initialized = undefined;
     throw error;
@@ -44,7 +81,7 @@ export async function readBooth(): Promise<BoothState> {
 
 type BoothRequest = z.infer<typeof boothRequestSchema>;
 
-async function buildBooth({ theme, injectDemoBug, characterImage }: BoothRequest) {
+async function buildBooth({ theme, injectDemoBug, characterImage, requestId }: BoothRequest) {
   const binary = godotExecutable(loadConfig().GODOT_BIN);
   const directory = await factoryRunsDirectory(projectId);
   const image = characterImage ? Buffer.from(characterImage, "base64") : undefined;
@@ -60,27 +97,66 @@ async function buildBooth({ theme, injectDemoBug, characterImage }: BoothRequest
     state = { ...state, phase: "failed", error: "Godot could not verify this level." };
     return;
   }
-  state = { ...state, phase: "publishing" };
-  const publication = await publishFactoryRun(path.dirname(result.projectPath), binary);
-  const active = { runId: result.runId, ...publication };
-  await writeData(activeFile, active);
-  state = { ...state, phase: "ready", active };
+  const pending = { runId: result.runId, requestId };
+  state = { ...state, phase: "publishing", pendingRunId: result.runId };
+  await publishBooth(pending);
 }
 
-export function startBooth(request: BoothRequest): Promise<BoothState> | undefined {
-  if (busy) return;
-  busy = true;
-  return readBooth().then(previous => {
-    state = { phase: "building", active: previous.active, attempts: [], failureFrames: {}, demo: request.injectDemoBug };
-    void buildBooth(request).catch(error => {
-      logger.error({ err: error }, "Booth run failed");
-      const message = error instanceof InvalidSpriteError || error instanceof PhotoSegmentationError || error instanceof FactoryPublishError
-        ? error.message : "The booth run failed. Check the API log for details.";
-      state = { ...state, phase: "failed", error: message };
-    }).finally(() => { busy = false; });
-    return state;
-  }, error => {
-    busy = false;
-    throw error;
+async function activate(active: NonNullable<BoothState["active"]>) {
+  // Backfill the previous active receipt for installations upgrading from the single-game checkpoint.
+  const previous = state.active;
+  if (previous?.requestId) await getOrCreateData(visitorFile(previous.requestId), () => previous);
+  if (active.requestId) await writeData(visitorFile(active.requestId), active);
+  await writeData(activeFile, { active });
+  state = { ...state, phase: "ready", active, pendingRunId: undefined, error: undefined };
+}
+
+async function publishBooth(pending: z.infer<typeof visitor>) {
+  await writeData(activeFile, { active: state.active, pending });
+  const directory = await factoryRunsDirectory(projectId);
+  const publication = await publishFactoryRun(path.join(directory, pending.runId), godotExecutable(loadConfig().GODOT_BIN));
+  await activate({ ...pending, ...publication });
+}
+
+function runInBackground(operation: Promise<void>) {
+  void operation.catch(error => {
+    logger.error({ err: error }, "Booth run failed");
+    const message = error instanceof InvalidSpriteError || error instanceof PhotoSegmentationError || error instanceof FactoryPublishError
+      ? error.message : "The booth run failed. Check the API log for details.";
+    state = { ...state, phase: "failed", error: message };
+  }).finally(() => { busy = false; });
+}
+
+export async function startBooth(request: BoothRequest): Promise<BoothState | undefined> {
+  await readBooth();
+  return withFileLock("factory-booth-admission", async () => {
+    if (request.requestId && state.requestId === request.requestId) return state;
+    if (busy) return;
+    busy = true;
+    try {
+      if (request.requestId) {
+        if (await readVisitorRecord(request.requestId) !== undefined) {
+          busy = false;
+          return state;
+        }
+        await writeData(visitorFile(request.requestId), null);
+      }
+      if (state.pendingRunId) await writeData(activeFile, { active: state.active });
+      state = { phase: "building", active: state.active, requestId: request.requestId, attempts: [], failureFrames: {}, demo: request.injectDemoBug };
+      runInBackground(buildBooth(request));
+      return state;
+    } catch (error) {
+      busy = false;
+      throw error;
+    }
   });
+}
+
+export async function retryBooth(runId: string): Promise<BoothState | undefined> {
+  await readBooth();
+  if (busy || state.phase !== "failed" || state.pendingRunId !== runId) return;
+  busy = true;
+  state = { ...state, phase: "publishing", error: undefined };
+  runInBackground(publishBooth({ runId, requestId: state.requestId }));
+  return state;
 }

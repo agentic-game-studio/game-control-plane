@@ -28,7 +28,7 @@ Open the generated project in Godot and press F6 with `Main.tscn` open, or press
 
 Configure Cloudflare publishing as described below. Open **Open game booth** on the dashboard, then **Open arena display** and move that window to the gamepad screen. For separate devices, open `/booth` and `/arena` on the same Studio installation. Both use the same booth on one API process.
 
-The visitor chooses a theme, optionally selects a PNG or JPEG, and presses **Build and share my game** to publish the game and its photo-derived character. For a narrated repair, enable the deliberate demo fault before submitting. The operator screen shows Godot’s attempt report, captured failure frame, and geometry correction. The arena keeps the previous game until the next deployment passes verification. Each QR points to that visitor’s deployment.
+The visitor chooses a theme, optionally selects a PNG or JPEG, and presses **Build and share my game** to publish the game and its photo-derived character. For a narrated repair, enable the deliberate demo fault before submitting. The operator screen shows Godot’s attempt report, captured failure frame, and geometry correction. The arena keeps the previous game until the next deployment passes verification. Each visitor tab keeps its own QR. If publication fails after Godot passes, use **Retry publishing this booth game** to publish the same verified run. The previous game stays on the arena during the retry.
 
 Click the arena game to give it focus. Move with the left stick or D-pad and use the south face button to jump or replay.
 

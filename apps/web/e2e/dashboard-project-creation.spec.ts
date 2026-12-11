@@ -212,6 +212,30 @@ test.describe("UI: Dashboard Project Creation", () => {
     await page.waitForSelector("text=ACTIVE_DIRECTORIES", { timeout: 15_000 });
   });
 
+  test("shows the real Godot failure capture after repair and reload", async ({ page }) => {
+    test.skip(!process.env.GODOT_BIN, "Set GODOT_BIN to run the native compiler in this browser test.");
+    await page.getByRole("button", { name: /NEW_PROJ/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Playable Factory" });
+    await dialog.getByLabel("Project name").fill(`Repair evidence ${Date.now()}`);
+    await dialog.getByRole("checkbox").check();
+    const finished = page.waitForResponse(response =>
+      response.request().method() === "POST" && response.url().endsWith("/api/factory/runs"));
+    await dialog.getByRole("button", { name: "Build and verify" }).click();
+    const response = await finished;
+    createdProjectIds.push(response.request().postDataJSON().projectId);
+    expect(response.status()).toBe(201);
+    const { data: run } = await response.json();
+    const png = fs.readFileSync(path.join(workspaceDir, "playable-factory", run.projectId, run.runId,
+      "attempt-1", "qa_failure_frame.png"));
+    const frame = page.getByRole("region", { name: "Factory run result" }).getByAltText("Failure frame from attempt 1");
+    const expected = "data:image/png;base64," + png.toString("base64");
+    await expect(frame).toHaveAttribute("src", expected);
+    await expect(dialog.getByText("Attempt 2 · Passed")).toBeVisible();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await page.reload();
+    await expect(frame).toHaveAttribute("src", expected);
+  });
+
   for (const verified of [true, false]) {
     test(verified ? "verified factory publishes a playable link and downloadable QR that persist after close and reload" : "failed factory keeps publishing hidden after close and reload", async ({ page }) => {
       const projectName = `Factory UI ${Date.now()}`;

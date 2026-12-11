@@ -48,10 +48,28 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  const selected = useRef<string | null>(null);
+  const latestFetch = useRef(0);
+
+  const rememberSelection = useCallback((id: string | null) => {
+    selected.current = id;
+    setCurrentProjectId(id);
+    try {
+      if (id) localStorage.setItem(STORAGE_KEY, id);
+      else localStorage.removeItem(STORAGE_KEY);
+    } catch { /* Storage may be unavailable. */ }
+  }, []);
+
   const fetchProjects = useCallback(async () => {
+    const request = ++latestFetch.current;
+    const selectionAtStart = selected.current;
     try {
       const result = await apiFetch<Project[]>("/api/dashboard/projects");
+      if (request !== latestFetch.current) return;
       setProjects(result);
+      if (selectionAtStart && selected.current === selectionAtStart && !result.some(p => p.id === selectionAtStart)) {
+        rememberSelection(null);
+      }
       setError(null);
       // Cache the fresh list so a transient API failure on the next load
       // can still surface a usable (if stale) UI instead of a broken one.
@@ -59,6 +77,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(CACHE_KEY, JSON.stringify(result));
       } catch { /* localStorage unavailable */ }
     } catch (err) {
+      if (request !== latestFetch.current) return;
       logger.error("Failed to fetch projects", { err: err });
       // Q9-14: fall back to cached projects first, then only surface the
       // error banner if cache is also empty. The previous order set the
@@ -85,36 +104,23 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
         setError(err instanceof Error ? err.message : "Failed to load projects");
       }
     } finally {
-      setLoading(false);
+      if (request === latestFetch.current) setLoading(false);
     }
-  }, []);
+  }, [rememberSelection]);
 
   // Initial load + restore selection from localStorage.
   useEffect(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) setCurrentProjectId(stored);
+      if (stored) {
+        selected.current = stored;
+        setCurrentProjectId(stored);
+      }
     } catch {
       // localStorage unavailable
     }
     fetchProjects();
   }, [fetchProjects]);
-
-  // If the currently selected project no longer exists, clear it.
-  useEffect(() => {
-    if (
-      currentProjectId &&
-      projects.length > 0 &&
-      !projects.find((p) => p.id === currentProjectId)
-    ) {
-      setCurrentProjectId(null);
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-      } catch {
-        // ignore
-      }
-    }
-  }, [projects, currentProjectId]);
 
   // Refresh on project WS events (debounced).
   const onWSEvent = useCallback(
@@ -141,17 +147,9 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const selectProject = useCallback((projectId: string | null) => {
-    setCurrentProjectId(projectId);
-    try {
-      if (projectId) {
-        localStorage.setItem(STORAGE_KEY, projectId);
-      } else {
-        localStorage.removeItem(STORAGE_KEY);
-      }
-    } catch {
-      // localStorage unavailable
-    }
-  }, []);
+    rememberSelection(projectId);
+    if (projectId && !projects.some(project => project.id === projectId)) void fetchProjects();
+  }, [rememberSelection, projects, fetchProjects]);
 
   const currentProject = useMemo(
     () => projects.find((p) => p.id === currentProjectId) ?? null,

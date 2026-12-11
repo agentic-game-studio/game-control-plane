@@ -10,7 +10,7 @@ import { afterEach, expect, it } from "vitest";
 import { unzipSync } from "fflate";
 import sharp from "sharp";
 import { compileAndVerify, godotExecutable } from "./factory.js";
-import { fixWebViewRuntimeDetection, checkAdSize, exportFactoryArchive, exportVerifiedWeb } from "./factory-web-export.js";
+import { fixWebViewRuntimeDetection, checkAdSize, exportFactoryArchive, exportVerifiedWeb, verifyWebRuntime } from "./factory-web-export.js";
 
 const template = fileURLToPath(new URL("../../../../templates/platformer_2d", import.meta.url));
 const binary = godotExecutable(process.env.GODOT_BIN);
@@ -73,6 +73,19 @@ it("rejects changed level data, mismatched sprite bounds, and assets outside the
   await fs.symlink(path.join(template, "assets/player.png"), actor);
   await expect(exportVerifiedWeb(run, output, "unused")).rejects.toThrow();
   await expect(fs.stat(output)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("rejects a resource pack that the exported Web runtime cannot load", () => {
+  const wasm = Buffer.from("\0Godot Engine v4.6.2.stable.custom_build\0");
+  const pack = Buffer.alloc(20);
+  pack.write("GDPC");
+  pack.writeUInt32LE(4, 8);
+  pack.writeUInt32LE(8, 12);
+  expect(() => verifyWebRuntime(wasm, pack)).toThrow(/runtime 4\.6 cannot load the 4\.8 resource pack/);
+  pack.writeUInt32LE(6, 12);
+  expect(() => verifyWebRuntime(wasm, pack)).not.toThrow();
+  expect(() => verifyWebRuntime(Buffer.alloc(0), pack)).toThrow(/runtime version/);
+  expect(() => verifyWebRuntime(wasm, Buffer.alloc(0))).toThrow(/resource pack/);
 });
 
 it("preserves existing exports", async () => {

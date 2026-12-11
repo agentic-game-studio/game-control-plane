@@ -148,17 +148,30 @@ export function fixWebViewRuntimeDetection(loader: string): string {
   );
 }
 
+export function verifyWebRuntime(wasm: Buffer, pack: Buffer) {
+  // A custom template can export successfully even when its engine cannot load the editor's pack.
+  const marker = "Godot Engine v";
+  const start = wasm.indexOf(marker);
+  const version = start < 0 ? null : /^Godot Engine v(\d+)\.(\d+)\./.exec(wasm.toString("ascii", start, start + 48));
+  if (!version) throw new Error("Cannot identify the Godot Web runtime version. Use the matching Godot Web export template.");
+  if (pack.length < 20 || pack.toString("ascii", 0, 4) !== "GDPC") throw new Error("Invalid Godot Web resource pack.");
+  const major = pack.readUInt32LE(8);
+  const minor = pack.readUInt32LE(12);
+  if (Number(version[1]) !== major || Number(version[2]) < minor) {
+    throw new Error(`Godot Web runtime ${version[1]}.${version[2]} cannot load the ${major}.${minor} resource pack. Install the matching Web export template or set GODOT_WEB_TEMPLATE.`);
+  }
+}
+
 async function prepareWebAssets(output: string, format: WebExportFormat) {
   const html = await fs.readFile(path.join(output, "index.html"), "utf8");
   if (!/const GODOT_THREADS_ENABLED\s*=\s*false/.test(html)) throw new Error("Godot did not export a single-threaded Web build.");
   const wasmPath = path.join(output, "index.wasm");
   const wasm = await fs.readFile(wasmPath);
   if (!wasm.subarray(0, 8).equals(Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]))) throw new Error("Godot WebAssembly output is missing or invalid.");
-  for (const dependency of ["index.js", "index.pck"]) {
-    if (!(await fs.stat(path.join(output, dependency))).size) throw new Error("Empty Godot Web export: " + dependency);
-  }
+  verifyWebRuntime(wasm, await fs.readFile(path.join(output, "index.pck")));
   const loaderPath = path.join(output, "index.js");
   const loader = await fs.readFile(loaderPath, "utf8");
+  if (!loader.length) throw new Error("Empty Godot Web export: index.js");
   let corrected = fixWebViewRuntimeDetection(loader);
   if (format === "mraid") {
     // Adform serves the creative from file://, where WebView exposes the

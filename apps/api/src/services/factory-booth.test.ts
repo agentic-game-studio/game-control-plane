@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -56,13 +56,62 @@ it.skipIf(!process.env.GODOT_BIN && !installed)("serializes booth runs and keeps
     await vi.waitFor(async () => expect((await read()).phase).toBe("ready"));
     const { active } = await read();
     expect(active).toMatchObject(publication);
-    const second = await start({ theme: "space", share: true });
+    const requestId = "b12b2dc1-638a-48db-9814-34563dbff949";
+    const second = await start({ theme: "space", share: true, requestId });
     expect((await second.json()).data).toMatchObject({ phase: "building", demo: false, active });
     await vi.waitFor(async () => expect((await read()).phase).toBe("failed"), { timeout: 30000 });
     expect((await read()).active).toEqual(active);
+    const retry = (body: unknown) => fetch(endpoint + "/retry", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    expect((await retry({})).status).toBe(400);
+    expect((await retry({ runId: active!.runId })).status).toBe(409);
+    const failed = await read();
+    const pendingRunId = failed.pendingRunId!;
+    expect(failed.requestId).toBe(requestId);
+    expect(path.basename(publish.mock.calls[1][0])).toBe(pendingRunId);
     vi.resetModules();
-    const { readBooth } = await import("./factory-booth.js");
-    expect(await readBooth()).toMatchObject({ phase: "ready", active });
+    const { readBooth, retryBooth } = await import("./factory-booth.js");
+    expect(await readBooth()).toMatchObject({ phase: "failed", active, pendingRunId, requestId });
+    expect(await retryBooth(active!.runId)).toBeUndefined();
+    publish.mockImplementationOnce(() => new Promise(resolve => { finishPublication = resolve; }));
+    const retries = await Promise.all([retryBooth(pendingRunId), retryBooth(pendingRunId)]);
+    expect(retries.filter(Boolean)).toHaveLength(1);
+    expect(await readBooth()).toMatchObject({ phase: "publishing", active, pendingRunId, requestId });
+    await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(3));
+    expect(publish.mock.calls[2][0]).toBe(publish.mock.calls[1][0]);
+    const next = { ...publication, url: "https://abcdef12.booth.pages.dev" };
+    finishPublication(next);
+    await vi.waitFor(async () => expect((await readBooth()).phase).toBe("ready"));
+    expect((await readBooth()).active).toEqual({ ...next, runId: pendingRunId, requestId });
+    expect(await retryBooth(pendingRunId)).toBeUndefined();
+
+    // A process can stop after recording cloud verification but before updating the booth.
+    await writeFile(path.join(dir, "data", "factory-booth-active.json"),
+      JSON.stringify({ active, pending: { runId: pendingRunId, requestId } }));
+    await writeFile(path.join(publish.mock.calls[2][0], "pages-deployment.json"),
+      JSON.stringify({ url: next.url, verified: true, packDigest: "0".repeat(64) }));
+    vi.resetModules();
+    const rebooted = await import("./factory-booth.js");
+    const restored = await rebooted.readBooth();
+    expect(restored).toMatchObject({ phase: "ready", requestId, active: { runId: pendingRunId, requestId, url: next.url } });
+    expect(restored.active?.qrDataUrl).toMatch(/^data:image\/png;base64,iVBOR/);
+    const thirdId = "309df1f1-c753-4b3b-a126-e5a12e77584f";
+    const third = { theme: "space" as const, share: true as const, injectDemoBug: false, requestId: thirdId };
+    publish.mockResolvedValueOnce({ ...publication, url: "https://abcd4321.booth.pages.dev" });
+    const replayed = await Promise.all([rebooted.startBooth(third), rebooted.startBooth(third)]);
+    expect(replayed.map(s => s?.requestId)).toEqual([thirdId, thirdId]);
+    await vi.waitFor(async () => expect((await rebooted.readBooth()).phase).toBe("ready"), { timeout: 30000 });
+    vi.resetModules();
+    const reconnected = await import("./factory-booth.js");
+    expect((await reconnected.readBooth()).active?.requestId).toBe(thirdId);
+    const lookup = (id: string) => fetch(endpoint + "/publications/" + id);
+    expect((await lookup("invalid")).status).toBe(400);
+    expect(await (await lookup("d90cf13a-5cc9-40db-9fd7-81f7c998d69d")).json()).toEqual({ success: true, data: null });
+    expect((await (await lookup(requestId)).json()).data).toEqual(restored.active);
+    expect(await reconnected.readBoothPublication(requestId)).toEqual(restored.active);
+    expect((await reconnected.startBooth({ ...third, requestId }))?.active?.requestId).toBe(thirdId);
+    expect(publish).toHaveBeenCalledTimes(4);
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
     vi.unstubAllEnvs();

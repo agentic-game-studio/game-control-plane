@@ -351,7 +351,7 @@ app.use("/api/builds", buildsRouter);
 app.use("/api/research/analyze", rateLimiter);
 app.use("/api/research", researchRouter);
 app.use("/api/factory/runs", rateLimiter);
-app.post("/api/factory/booth/runs", rateLimiter);
+app.post(["/api/factory/booth/runs", "/api/factory/booth/retry"], rateLimiter);
 app.use("/api/factory", factoryRouter);
 app.use("/api/pipeline/start", rateLimiter);
 app.use("/api/pipeline", pipelineRouter);

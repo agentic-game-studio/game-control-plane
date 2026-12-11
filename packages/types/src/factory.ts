@@ -27,6 +27,7 @@ export interface FactoryRunResult {
   projectPath: string;
   attempts: FactoryAttempt[];
   publication?: FactoryPublication;
+  failureFrames?: Record<string, string>;
 }
 
 export interface FactoryPublication {
@@ -39,6 +40,8 @@ export interface BoothState {
   demo: boolean;
   attempts: FactoryAttempt[];
   failureFrames: Record<string, string>;
-  active: (FactoryPublication & { runId: string }) | null;
+  requestId?: string;
+  pendingRunId?: string;
+  active: (FactoryPublication & { runId: string; requestId?: string }) | null;
   error?: string;
 }

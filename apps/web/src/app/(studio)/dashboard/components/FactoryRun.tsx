@@ -55,6 +55,10 @@ function RunEvidence({ result }: { result: FactoryRunResult }) {
             <strong>Attempt {report.attempt} · {report.passed ? "Passed" : "Failed"}</strong>
             {report.failureType && <span> · {report.failureType}</span>}
             <p>{report.telemetrySummary}</p>
+            {result.failureFrames?.[report.attempt] && (
+              <img src={result.failureFrames[report.attempt]} alt={`Failure frame from attempt ${report.attempt}`}
+                className="my-2 w-full max-w-lg border-2 border-red-700" />
+            )}
             {patch && <p>Repair applied · {patch.description}</p>}
           </li>
         ))}

@@ -3,14 +3,21 @@ import type { BoothState } from "@game-studio/types";
 
 test("the paired arena keeps the current visitor's game until the next publication succeeds", async ({ context, page }) => {
   const first = { runId: "run-first", url: "https://first.example.test", qrDataUrl: "data:image/png;base64,AA==" };
-  const second = { ...first, runId: "run-second", url: "https://second.example.test" };
+  const second = { runId: "run-second", url: "https://second.example.test", qrDataUrl: "data:image/png;base64,AQ==" };
   let booth: BoothState = { active: first, phase: "ready", demo: false, failureFrames: {}, attempts: [] };
   let submissions = 0;
   await context.route("**/api/factory/booth", route => route.fulfill({ json: { success: true, data: booth } }));
   await context.route("**/api/factory/booth/runs", async route => {
     expect(route.request().postDataJSON()).toMatchObject({ share: true, injectDemoBug: false });
     submissions++;
-    booth = { ...booth, phase: "building" };
+    booth = { ...booth, phase: "building", requestId: route.request().postDataJSON().requestId };
+    await route.fulfill({ status: 202, json: { success: true, data: booth } });
+  });
+  let retries = 0;
+  await context.route("**/api/factory/booth/retry", async route => {
+    expect(route.request().postDataJSON()).toEqual({ runId: second.runId });
+    retries++;
+    booth = { ...booth, phase: "publishing", error: undefined };
     await route.fulfill({ status: 202, json: { success: true, data: booth } });
   });
   await context.route("https://*.example.test/**", route => route.fulfill({
@@ -28,16 +35,108 @@ test("the paired arena keeps the current visitor's game until the next publicati
   await expect(start).toBeDisabled();
   expect(submissions).toBe(1);
 
-  booth = { ...booth, phase: "failed", error: "Publication failed for this visitor." };
+  booth = { ...booth, phase: "failed", pendingRunId: second.runId, error: "Publication failed for this visitor." };
   await expect(page.getByText("Publication failed for this visitor.", { exact: false })).toBeVisible();
   await expect(game).toHaveAttribute("src", first.url);
   expect(await original!.evaluate(element => element.isConnected)).toBe(true);
 
-  await start.click();
+  await expect(page.getByAltText("Scan to play this game")).toHaveCount(0);
+  await page.reload();
+  const operator = await context.newPage();
+  await operator.goto("/booth");
+  await operator.getByRole("region", { name: "Shared booth build" }).getByRole("button", { name: "Retry publishing this booth game" }).click();
   await expect(start).toBeDisabled();
-  booth = { ...booth, phase: "ready", active: second };
+  expect(await original!.evaluate(element => element.isConnected)).toBe(true);
+  expect(booth.requestId).toBeTruthy();
+  booth = { ...booth, phase: "ready", pendingRunId: undefined, active: { ...second, requestId: booth.requestId } };
+  const takeaway = page.getByRole("link", { name: "Open playable game" });
+  await expect(takeaway).toHaveAttribute("href", second.url);
+  await expect(operator.getByText("Verified playable · ready to play")).toBeVisible();
+  await expect(operator.getByAltText("Scan to play this game")).toHaveCount(0);
+  await expect(page.getByAltText("Scan to play this game")).toHaveAttribute("src", second.qrDataUrl);
   await expect(game).toHaveAttribute("src", second.url);
   await arena.reload();
   await expect(game).toHaveAttribute("src", second.url);
-  expect(submissions).toBe(2);
+  await expect(arena.getByAltText("Scan to play the game on this screen")).toHaveAttribute("src", second.qrDataUrl);
+  booth = { ...booth, active: first, requestId: undefined };
+  await page.reload();
+  await expect(takeaway).toHaveAttribute("href", second.url);
+  await expect(game).toHaveAttribute("src", first.url);
+  expect(submissions).toBe(1);
+  expect(retries).toBe(1);
+});
+
+test("a rejected visitor never receives another visitor's takeaway after polling or refresh", async ({ context, page }) => {
+  const publication = { runId: "run-winner", url: "https://winner.example.test", qrDataUrl: "data:image/png;base64,AQ==" };
+  let booth: BoothState = { active: null, phase: "idle", demo: false, failureFrames: {}, attempts: [] };
+  await context.route("**/api/factory/booth", route => route.fulfill({ json: { success: true, data: booth } }));
+  await context.route("**/api/factory/booth/publications/*", route => route.fulfill({ json: { success: true, data: null } }));
+  await context.route("**/api/factory/booth/runs", route => {
+    booth = { ...booth, phase: "ready", active: publication };
+    return route.fulfill({ status: 409, json: { success: false, error: "Another visitor started first." } });
+  });
+  await page.goto("/booth");
+  await page.getByRole("button", { name: "Build and share my game" }).click();
+  await expect(page.getByText("Another visitor started first.", { exact: true })).toBeVisible();
+  for (const refresh of [false, true]) {
+    if (refresh) await page.reload();
+    await expect(page.getByText("Verified playable · ready to play")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open playable game" })).toHaveCount(0);
+    await expect(page.getByAltText("Scan to play this game")).toHaveCount(0);
+  }
+});
+
+test("a lost submission response recovers the accepted visitor's result", async ({ context, page }) => {
+  let booth: BoothState = { active: null, phase: "idle", demo: false, failureFrames: {}, attempts: [] };
+  let submissions = 0;
+  // LAN HTTP stations have getRandomValues but lack the secure-context randomUUID API.
+  await page.addInitScript(() => Object.defineProperty(crypto, "randomUUID", { value: undefined }));
+  await context.route("**/api/factory/booth", route => route.fulfill({ json: { success: true, data: booth } }));
+  await context.route("**/api/factory/booth/runs", async route => {
+    const { requestId } = route.request().postDataJSON();
+    expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    submissions++;
+    booth = { ...booth, phase: "ready", requestId, active: {
+      runId: "run-accepted", url: "https://accepted.example.test", qrDataUrl: "data:image/png;base64,AQ==", requestId,
+    } };
+    await route.abort("connectionreset");
+  });
+  await page.goto("/booth");
+  await page.getByRole("button", { name: "Build and share my game" }).click();
+  await expect(page.getByRole("link", { name: "Open playable game" })).toHaveAttribute("href", "https://accepted.example.test");
+  await expect(page.locator("form [role=alert]")).toHaveCount(0);
+  expect(submissions).toBe(1);
+});
+
+test("a returning station recovers a publication it missed while a later game plays", async ({ context, page }) => {
+  let booth: BoothState = { active: null, phase: "idle", demo: false, failureFrames: {}, attempts: [] };
+  let visitorId = "";
+  let lookups = 0;
+  const missed = { runId: "run-missed", url: "https://missed.example.test", qrDataUrl: "data:image/png;base64,AQ==" };
+  await context.route("**/api/factory/booth", route => route.fulfill({ json: { success: true, data: booth } }));
+  await context.route("**/api/factory/booth/runs", route => {
+    visitorId = route.request().postDataJSON().requestId;
+    booth = { ...booth, requestId: visitorId, phase: "building" };
+    return route.fulfill({ status: 202, json: { success: true, data: booth } });
+  });
+  await context.route("**/api/factory/booth/publications/*", route => {
+    expect(new URL(route.request().url()).pathname).toBe(`/api/factory/booth/publications/${visitorId}`);
+    lookups++;
+    return route.fulfill({ json: { success: true, data: { ...missed, requestId: visitorId } } });
+  });
+  await page.goto("/booth");
+  await page.getByRole("button", { name: "Build and share my game" }).click();
+  await expect(page.getByText("Building and testing")).toBeVisible();
+  await page.goto("about:blank");
+  booth = { ...booth, phase: "ready", requestId: "later", active: {
+    runId: "run-later", requestId: "later", url: "https://later.example.test", qrDataUrl: "data:image/png;base64,Ag==",
+  } };
+  await page.goto("/booth");
+  const link = page.getByRole("link", { name: "Open playable game" });
+  await expect(link).toHaveAttribute("href", missed.url);
+  await expect(page.getByAltText("Scan to play this game")).toHaveAttribute("src", missed.qrDataUrl);
+  await page.reload();
+  await expect(link).toHaveAttribute("href", missed.url);
+  await expect(page.getByText("Verified playable · ready to play")).toBeVisible();
+  expect(lookups).toBe(1);
 });

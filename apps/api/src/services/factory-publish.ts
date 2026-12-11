@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { cp, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -16,6 +16,7 @@ const receiptSchema = z.object({
   url: z.string().regex(/^https:\/\/[0-9a-f]{8}\.[a-z0-9-]+\.pages\.dev$/),
   packDigest: z.string().regex(/^[a-f0-9]{64}$/),
   verified: z.boolean(),
+  stagedSite: z.string().regex(/^\.pages-[0-9a-f-]{36}$/).optional(),
 });
 type Receipt = z.infer<typeof receiptSchema>;
 const fileName = "pages-deployment.json";
@@ -82,10 +83,13 @@ async function publish(runDir: string, binary: string) {
     const project = projectName.safeParse(process.env.CLOUDFLARE_PAGES_PROJECT);
     if (!project.success) throw new FactoryPublishError(503, "Set CLOUDFLARE_PAGES_PROJECT to a dedicated Cloudflare Pages project on the API host.");
     const staging = await mkdtemp(path.join(tmpdir(), "factory-pages-"));
+    const stagedSite = ".pages-" + randomUUID();
+    const archiveSource = path.join(runDir, stagedSite);
+    const site = path.join(staging, "site");
     try {
-      const site = path.join(staging, "site");
       await exportVerifiedWeb(runDir, site, binary);
       const packDigest = hashPack(await readFile(path.join(site, "index.pck")));
+      await cp(site, archiveSource, { recursive: true, errorOnExist: true, force: false });
       // Use a clean cwd so Wrangler cannot include unrelated repository functions or config.
       const { stdout } = await exec(process.env.WRANGLER_BIN || "wrangler", [
         "pages", "deploy", site, "--project-name", project.data, "--branch", "main",
@@ -96,13 +100,23 @@ async function publish(runDir: string, binary: string) {
       });
       const url = stdout.match(/https:\/\/[0-9a-f]{8}\.[a-z0-9-]+\.pages\.dev\b/)?.[0];
       if (!url) throw new Error("Wrangler did not return an immutable Pages deployment URL.");
-      receipt = { url, packDigest, verified: false };
-      // Retain the exact deployable files alongside the verified run and its QA evidence.
-      await cp(site, path.join(runDir, new URL(url).hostname.split(".")[0] + "-web"), { recursive: true });
+      receipt = { url, packDigest, verified: false, stagedSite };
       await storeReceipt(runDir, receipt);
     } finally {
       await rm(staging, { recursive: true, force: true });
+      if (!receipt) await rm(archiveSource, { recursive: true, force: true });
     }
+  }
+  if (receipt.stagedSite) {
+    // The accepted deployment is checkpointed before moving its files. Resume the
+    // move on retry, including when the process stopped immediately after rename.
+    const archive = path.join(runDir, new URL(receipt.url).hostname.split(".")[0] + "-web");
+    try {
+      await rename(path.join(runDir, receipt.stagedSite), archive);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !(await lstat(archive)).isDirectory()) throw error;
+    }
+    receipt = { url: receipt.url, packDigest: receipt.packDigest, verified: false };
   }
   if (!receipt.verified) {
     await verifyPublishedBuild(receipt);

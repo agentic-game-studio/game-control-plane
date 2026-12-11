@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { BoothState } from "@game-studio/types";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
@@ -13,39 +13,128 @@ const phases = {
   failed: "Run stopped", ready: "Verified playable · ready to play",
 };
 
+type Publication = NonNullable<BoothState["active"]>;
+type VisitorReceipt = { requestId: string; publication?: Publication };
+const receiptKey = "factory-booth-visitor";
+
+function createRequestId() {
+  // Booth tablets may use LAN HTTP, where crypto.randomUUID is unavailable.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
+function saveReceipt(receipt: VisitorReceipt) {
+  try { sessionStorage.setItem(receiptKey, JSON.stringify(receipt)); } catch { /* Storage may be disabled. */ }
+}
+
 export default function BoothPage() {
   const { state, accept, invalidate, connectionError } = useBooth();
   const [theme, setTheme] = useState("space");
   const [demo, setDemo] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState<"start" | "retry" | null>(null);
+  const [receipt, setReceipt] = useState<VisitorReceipt | null>(null);
+  useEffect(() => {
+    try {
+      const stored = sessionStorage.getItem(receiptKey);
+      if (stored) setReceipt(JSON.parse(stored));
+    } catch { /* A fresh station can still submit without storage. */ }
+  }, []);
   const [error, setError] = useState("");
+  const [retryError, setRetryError] = useState("");
+  const [lookupErrorId, setLookupErrorId] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
-  const busy = sending || state?.phase === "building" || state?.phase === "publishing";
+  const busy = !!sending || state?.phase === "building" || state?.phase === "publishing";
   const locked = busy || !state || !!connectionError;
-  const publication = !sending && !connectionError && state?.phase === "ready" ? state.active : null;
+  const active = state?.active;
+  useEffect(() => {
+    if (!receipt || !active || active.requestId !== receipt.requestId || receipt.publication?.runId === active.runId) return;
+    setReceipt({ ...receipt, publication: active });
+  }, [active, receipt]);
+  const publication = receipt?.publication;
+  useEffect(() => {
+    if (receipt?.publication) saveReceipt(receipt);
+  }, [receipt]);
+
+  const missingRequestId = receipt && !publication && !sending && state && !connectionError
+    && state.requestId !== receipt.requestId && active?.requestId !== receipt.requestId ? receipt.requestId : undefined;
+  const activeRunId = active?.runId;
+  useEffect(() => {
+    if (!missingRequestId) return;
+    const controller = new AbortController();
+    const requestId = missingRequestId;
+    async function recoverPublication() {
+      try {
+        const found = await apiFetch<Publication | null>(`/api/factory/booth/publications/${requestId}`, {
+          signal: controller.signal, cache: "no-store",
+        }, 5_000);
+        if (controller.signal.aborted) return;
+        setLookupErrorId("");
+        if (found?.requestId === requestId) {
+          setReceipt(current => current?.requestId === requestId ? { ...current, publication: found } : current);
+        }
+      } catch {
+        if (!controller.signal.aborted) setLookupErrorId(requestId);
+      }
+    }
+    void recoverPublication();
+    return () => controller.abort();
+  }, [missingRequestId, activeRunId]);
+
+  const acceptedRequestId = state?.requestId;
+  useEffect(() => {
+    if (!acceptedRequestId || acceptedRequestId !== receipt?.requestId) return;
+    setError("");
+    if (fileInput.current) fileInput.current.value = "";
+    setDemo(false);
+  }, [acceptedRequestId, receipt?.requestId]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting.current || locked) return;
     submitting.current = true;
-    setSending(true);
+    setSending("start");
+    setRetryError("");
     setError("");
     try {
+      const requestId = createRequestId();
+      const nextReceipt = { requestId };
+      setReceipt(nextReceipt);
+      saveReceipt(nextReceipt);
       const file = fileInput.current?.files?.[0];
       const characterImage = file ? await prepareCharacterImage(file) : undefined;
       const result = await apiFetch<BoothState>("/api/factory/booth/runs", {
-        method: "POST", body: JSON.stringify({ theme, injectDemoBug: demo, characterImage, share: true }),
+        method: "POST", body: JSON.stringify({ requestId, theme, injectDemoBug: demo, characterImage, share: true }),
       });
       accept(result);
-      if (fileInput.current) fileInput.current.value = "";
-      setDemo(false);
     } catch (err) {
       invalidate();
       setError(err instanceof Error ? err.message : "Could not start this run.");
     } finally {
       submitting.current = false;
-      setSending(false);
+      setSending(null);
+    }
+  }
+
+  async function retryPublication() {
+    if (submitting.current || locked || !state?.pendingRunId) return;
+    submitting.current = true;
+    setSending("retry");
+    setRetryError("");
+    try {
+      const result = await apiFetch<BoothState>("/api/factory/booth/retry", {
+        method: "POST", body: JSON.stringify({ runId: state.pendingRunId }),
+      });
+      accept(result);
+    } catch (err) {
+      invalidate();
+      setRetryError(err instanceof Error ? err.message : "Could not retry publication.");
+    } finally {
+      submitting.current = false;
+      setSending(null);
     }
   }
 
@@ -76,11 +165,16 @@ export default function BoothPage() {
             <p className={styles.disclosure} id="public-share">Your game will be public. If you upload a photo, anyone with the link can see the character made from it.</p>
             <button className={styles.build} aria-describedby="public-share" type="submit">Build and share my game</button>
           </fieldset>
+          {publication && <div className={styles.share}>
+            <img src={publication.qrDataUrl} alt="Scan to play this game" width={144} height={144} />
+            <div><h3>Take your game with you</h3><a href={publication.url} target="_blank" rel="noreferrer">Open playable game ↗</a></div>
+          </div>}
+          {lookupErrorId && lookupErrorId === missingRequestId && <p role="alert" className={styles.error}>Could not retrieve your published game. Reload to try again.</p>}
           {error && <p role="alert" className={styles.error}>{error}</p>}
         </form>
-        <section className={styles.monitor} aria-label="Live build">
-          <h2>Live build</h2>
-          <p role="status" className={styles.phase}>{sending ? "Starting build…" : state ? phases[state.phase] : "Connecting…"}</p>
+        <section className={styles.monitor} aria-labelledby="shared-booth-build">
+          <h2 id="shared-booth-build">Shared booth build</h2>
+          <p role="status" className={styles.phase}>{sending === "start" ? "Starting build…" : sending === "retry" ? "Retrying publication…" : state ? phases[state.phase] : "Connecting…"}</p>
           {connectionError && <p role="status">{connectionError}</p>}
           {state?.demo && <p className={styles.notice}>Demo mode · deliberate fault enabled</p>}
           {state?.error && <p role="alert" className={styles.error}>{state.error}</p>}
@@ -94,10 +188,8 @@ export default function BoothPage() {
             </figure>}
             {patch && <p className={styles.patch}>Repair · {patch.description}</p>}
           </li>)}</ol>}
-          {publication && <div className={styles.share}>
-            <img src={publication.qrDataUrl} alt="Scan to play this game" width={144} height={144} />
-            <div><h3>Take your game with you</h3><a href={publication.url} target="_blank" rel="noreferrer">Open playable game ↗</a></div>
-          </div>}
+          {retryError && <p role="alert" className={styles.error}>{retryError}</p>}
+          {state?.phase === "failed" && state.pendingRunId && <button type="button" className={styles.build} disabled={locked} onClick={retryPublication}>Retry publishing this booth game</button>}
         </section>
       </div>
     </div>
