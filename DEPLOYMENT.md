@@ -80,14 +80,10 @@ After both services have domains, update:
 
 Redeploy both services.
 
-## Optional Godot Web Demo
+## Publish verified platformers
 
-For the playable game itself:
+The Playable Factory exports a verified run using the API host's Godot executable and matching single-threaded Web release template. Configure `GODOT_BIN`, an authenticated Wrangler CLI, and `CLOUDFLARE_PAGES_PROJECT` on that host. For noninteractive deployments, supply the Pages API token and account ID through the host's secret configuration. The public game requires no credentials.
 
-1. Export the Godot project as Web/HTML5.
-2. Deploy the exported folder to Cloudflare Pages.
-3. Link the playable build from the control plane or hackathon submission.
+For the compact platformer runtime, activate Emscripten SDK 4.0.20, install SCons 4.9.1, and run `scripts/godot/build_platformer_web_template.sh /path/to/godot-4.6.2-stable` against the Godot source tree. Set `GODOT_WEB_TEMPLATE` on the API host to the ZIP path printed by the script.
 
-## Full Cloud Godot Builds
-
-Online Godot export from the control plane needs a container/VM with Godot installed and `GODOT_BIN` configured. That is possible, but it is more ops-heavy than the recommended hackathon path.
+Publishing sends the verified HTML5 build to the dedicated Pages project. The dashboard returns the deployment link and downloadable QR code after checking the game data at the edge. [CLI and template setup](README.md#publish-a-verified-game)

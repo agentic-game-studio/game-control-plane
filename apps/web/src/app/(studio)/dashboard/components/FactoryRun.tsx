@@ -1,12 +1,28 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CreateProjectRequest, FactoryRunResult, Project } from "@game-studio/types";
+import type { CreateProjectRequest, FactoryPublication, FactoryRunResult, Project } from "@game-studio/types";
 import { Modal } from "@/components/Modal";
 import { prepareCharacterImage } from "@/lib/factory-character";
 import { apiFetch } from "@/lib/api";
 
 function RunEvidence({ result }: { result: FactoryRunResult }) {
+  const [publication, setPublication] = useState<FactoryPublication | undefined>(result.publication);
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState("");
+
+  async function publish() {
+    setPublishing(true);
+    setPublishError("");
+    try {
+      const endpoint = `/api/factory/runs/${encodeURIComponent(result.projectId)}/${encodeURIComponent(result.runId)}/publish`;
+      setPublication(await apiFetch<FactoryPublication>(endpoint, { method: "POST" }, 600_000));
+    } catch (error) {
+      setPublishError(error instanceof Error ? error.message : "Could not publish this run.");
+    } finally {
+      setPublishing(false);
+    }
+  }
   return (
     <section aria-label="Factory run result" className="flex flex-col gap-3 border-2 border-black bg-white p-4">
       <h3 className={`text-lg font-bold ${result.passed ? "text-green-800" : "text-red-800"}`}>
@@ -26,6 +42,18 @@ function RunEvidence({ result }: { result: FactoryRunResult }) {
         <strong>Editable Godot project on the API host</strong>
         <code className="block break-all select-all">{result.projectPath}</code>
       </div>
+      {publication ? (
+        <div className="border-t pt-3">
+          <a className="underline" href={publication.url} target="_blank" rel="noreferrer">Open playable game</a>
+          <img src={publication.qrDataUrl} alt="Scan to play this platformer on your phone" width={160} height={160} />
+          <a className="text-sm underline" href={publication.qrDataUrl} download="play-on-mobile.png">Download QR code</a>
+        </div>
+      ) : result.passed && (
+        <button type="button" className="self-start border-2 border-black px-4 py-2 font-bold" disabled={publishing} onClick={publish}>
+          {publishing ? "Exporting and publishing…" : "Publish game to Cloudflare"}
+        </button>
+      )}
+      {publishError && <p role="alert" className="text-red-800">{publishError}</p>}
     </section>
   );
 }
@@ -43,7 +71,7 @@ export function LatestFactoryRun({ projectId }: { projectId: string }) {
     return () => controller.abort();
   }, [projectId]);
   if (error) return <p role="alert">Could not load the latest factory run. {error}</p>;
-  return result ? <RunEvidence result={result} /> : null;
+  return result ? <RunEvidence key={result.runId} result={result} /> : null;
 }
 
 interface FactoryModalProps {
@@ -108,7 +136,7 @@ export function FactoryModal({ createProject, onClose, onManual, onComplete }: F
     <Modal isOpen onClose={close} title="Playable Factory"
       onSubmit={result ? undefined : run} submitLabel={busy ? "Building and testing…" : "Build and verify"}
       submitDisabled={busy || !ready} cancelLabel={result ? "Done" : "Cancel"}>
-      {result ? <RunEvidence result={result} /> : (
+      {result ? <RunEvidence key={result.runId} result={result} /> : (
         <div className="flex flex-col gap-4">
           <p>Build a 2D Godot platformer and test it in a headless playthrough.</p>
           <label className="font-bold">Project name

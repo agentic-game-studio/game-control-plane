@@ -1,0 +1,174 @@
+import { execFile } from "node:child_process";
+import { constants } from "node:fs";
+import * as fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual, promisify } from "node:util";
+import { gzip } from "node:zlib";
+import { gameSpecSchema, qaFailureReportSchema } from "@game-studio/config";
+import { z } from "zod";
+import sharp from "sharp";
+import { alphaBounds } from "./factory-sprites.js";
+
+const exec = promisify(execFile);
+const compress = promisify(gzip);
+const template = fileURLToPath(new URL("../../../../templates/platformer_2d/", import.meta.url));
+const manifestSchema = z.object({
+  runId: z.string(), projectId: z.string(), projectPath: z.string(), passed: z.literal(true),
+  attempts: z.array(z.object({ report: qaFailureReportSchema })).min(1).max(4),
+});
+
+async function directory(dir: string) {
+  if (!(await fs.lstat(dir)).isDirectory()) throw new Error("Expected a factory directory: " + path.basename(dir));
+}
+
+async function readFile(file: string, limit: number) {
+  const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > limit) throw new Error("Invalid factory input: " + path.basename(file));
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function readJson(file: string) {
+  return JSON.parse((await readFile(file, 1024 * 1024)).toString("utf8"));
+}
+
+async function copyVerifiedSnapshot(runDir: string, snapshot: string) {
+  await directory(runDir);
+  const manifest = manifestSchema.parse(await readJson(path.join(runDir, "result.json")));
+  const game = path.join(runDir, "game");
+  if (manifest.runId !== path.basename(runDir) || !path.isAbsolute(manifest.projectPath)
+    || ![game, path.join(await fs.realpath(runDir), "game")].includes(path.resolve(manifest.projectPath))) {
+    throw new Error("The factory manifest does not identify this run.");
+  }
+  const finalAttempt = manifest.attempts.length;
+  if (manifest.attempts.some(({ report }, index) => report.attempt !== index + 1 || report.passed !== (index + 1 === finalAttempt))) {
+    throw new Error("The factory run lacks a verified final attempt.");
+  }
+  const evidence = path.join(runDir, `attempt-${finalAttempt}`);
+  await directory(evidence);
+  const original = qaFailureReportSchema.parse(await readJson(path.join(evidence, "qa_report.json")));
+  if (!original.passed || original.attempt !== finalAttempt) throw new Error("The original QA evidence does not confirm a pass.");
+  await directory(game);
+  await directory(path.join(game, "assets"));
+  const spec = gameSpecSchema.parse(await readJson(path.join(game, "level_spec.json")));
+  if (spec.projectId !== manifest.projectId) throw new Error("Verified run and project IDs differ.");
+
+  const winningSpec = gameSpecSchema.parse(await readJson(path.join(evidence, "level_spec.json")));
+  if (!isDeepStrictEqual(winningSpec, spec)) throw new Error("The level spec has changed since the verified playtest.");
+  // Recompile old runs using today's trusted template, including its mobile controls.
+  // Executable files in the editable project never enter this snapshot.
+  const trustedFiles = (await fs.readdir(template)).filter(file =>
+    /\.(gd|tscn)$/.test(file) || ["project.godot", "export_presets.cfg", "web-touch.js"].includes(file));
+  await fs.mkdir(path.join(snapshot, "assets"), { recursive: true });
+  for (const file of trustedFiles) await fs.copyFile(path.join(template, file), path.join(snapshot, file));
+  // No imports, plugins, caches, autoloads or scripts are copied from the editable workspace.
+  for (const actor of ["player", "enemy", "tileset", "background"] as const) {
+    const file = actor + ".png";
+    const bytes = await readFile(path.join(game, "assets", file), 16 * 1024 * 1024);
+    const png = sharp(bytes, { limitInputPixels: 16_000_000, failOn: "warning" });
+    const meta = await png.metadata();
+    if (meta.format !== "png" || (meta.pages ?? 1) !== 1) throw new Error("Invalid factory PNG: " + file);
+    if (actor === "player" || actor === "enemy") {
+      if (meta.width !== 384 || meta.height !== 64 || !meta.hasAlpha) throw new Error("Invalid factory sprite dimensions or alpha: " + file);
+      const data = await png.clone().toColourspace("srgb").ensureAlpha().raw().toBuffer();
+      const hitbox = spec.assets[actor === "player" ? "playerSprite" : "enemySprite"].hitbox;
+      for (let i = 0; i < 6; i++) {
+        if (!isDeepStrictEqual(alphaBounds({ data, width: 384, height: 64 }, i * 64, 64), hitbox)) {
+          throw new Error("Factory sprite no longer matches its verified hitbox: " + file);
+        }
+      }
+    }
+    // Re-encode only the decoded pixels; uploaded metadata is unnecessary for gameplay.
+    await fs.writeFile(path.join(snapshot, "assets", file), await png.png().toBuffer());
+  }
+  await fs.writeFile(path.join(snapshot, "level_spec.json"), JSON.stringify(spec));
+  return finalAttempt;
+}
+
+async function godot(binary: string, snapshot: string, args: string[], timeout: number) {
+  try {
+    await exec(binary, ["--headless", "--path", snapshot, ...args], { timeout, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024 });
+  } catch (cause) {
+    const message = cause as Error & { stderr?: string; stdout?: string };
+    throw new Error("Godot Web export failed. " + (message.stderr || message.stdout || message.message).trim().slice(-1800), { cause });
+  }
+}
+
+// Pages assets are limited to 25 MiB per file. The loader requests index.wasm,
+// while Pages stores the gzip representation. encodeBody prevents double encoding.
+const wasmWorker = `export default {
+  async fetch(request, env) {
+    if (new URL(request.url).pathname !== "/index.wasm") return env.ASSETS.fetch(request);
+    if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405 });
+    const url = new URL("/index.wasm.gz", request.url);
+    const asset = await env.ASSETS.fetch(new Request(url, { method: request.method, headers: { "Accept-Encoding": "identity" } }));
+    if (!asset.ok) return asset;
+    return new Response(asset.body, {
+      headers: { "Content-Type": "application/wasm", "Content-Encoding": "gzip", "Cache-Control": "public, max-age=0, must-revalidate" },
+      encodeBody: "manual",
+    });
+  }
+};
+`;
+
+type WebExportFormat = "static" | "pages";
+
+async function prepareWebAssets(output: string, format: WebExportFormat) {
+  const html = await fs.readFile(path.join(output, "index.html"), "utf8");
+  if (!/const GODOT_THREADS_ENABLED\s*=\s*false/.test(html)) throw new Error("Godot did not export a single-threaded Web build.");
+  const wasmPath = path.join(output, "index.wasm");
+  const wasm = await fs.readFile(wasmPath);
+  if (!wasm.subarray(0, 8).equals(Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]))) throw new Error("Godot WebAssembly output is missing or invalid.");
+  for (const dependency of ["index.js", "index.pck"]) {
+    if (!(await fs.stat(path.join(output, dependency))).size) throw new Error("Empty Godot Web export: " + dependency);
+  }
+  if (format === "static") return;
+  await fs.writeFile(wasmPath + ".gz", await compress(wasm, { level: 9 }));
+  await fs.unlink(wasmPath);
+  await fs.writeFile(path.join(output, "_worker.js"), wasmWorker);
+  await fs.writeFile(path.join(output, "_routes.json"), JSON.stringify({ version: 1, include: ["/index.wasm"], exclude: [] }));
+  for (const name of await fs.readdir(output)) {
+    if ((await fs.stat(path.join(output, name))).size > 25 * 1024 * 1024) throw new Error("Pages file exceeds 25 MiB: " + name);
+  }
+}
+
+/** Export a reviewed engine template with the run's current, independently playtested inputs. */
+export async function exportVerifiedWeb(runDir: string, outputDir: string, binary: string, format: WebExportFormat = "pages"): Promise<void> {
+  const destination = path.resolve(outputDir);
+  await fs.mkdir(path.dirname(destination), { recursive: true });
+  const existing = await fs.lstat(destination).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (existing && (!existing.isDirectory() || (await fs.readdir(destination)).length)) {
+    throw new Error("Web export requires an empty output directory.");
+  }
+  const staging = await fs.mkdtemp(path.join(path.dirname(destination), ".factory-web-"));
+  try {
+    const snapshot = path.join(staging, "project");
+    const output = path.join(staging, "public");
+    const attempt = await copyVerifiedSnapshot(path.resolve(runDir), snapshot);
+    await godot(binary, snapshot, ["--fixed-fps", "60", "--time-scale", "5", "--", "--qa-mode", `--attempt=${attempt}`], 30_000);
+    const report = qaFailureReportSchema.parse(await readJson(path.join(snapshot, "qa_report.json")));
+    if (!report.passed || report.attempt !== attempt) throw new Error("The export snapshot failed its Godot playtest.");
+    await fs.unlink(path.join(snapshot, "qa_report.json"));
+    await fs.unlink(path.join(snapshot, "telemetry.jsonl"));
+    const custom = process.env.GODOT_WEB_TEMPLATE;
+    if (custom) {
+      const preset = path.join(snapshot, "export_presets.cfg");
+      const source = await fs.readFile(preset, "utf8");
+      await fs.writeFile(preset, source.replace("[preset.0.options]", "[preset.0.options]\ncustom_template/release=" + JSON.stringify(await fs.realpath(custom))));
+    }
+    await fs.mkdir(output);
+    await godot(binary, snapshot, ["--editor", "--import"], 90_000);
+    await godot(binary, snapshot, ["--export-release", "Web", path.join(output, "index.html")], 120_000);
+    await prepareWebAssets(output, format);
+    await fs.rename(output, destination);
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true });
+  }
+}

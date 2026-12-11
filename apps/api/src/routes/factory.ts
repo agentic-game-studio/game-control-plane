@@ -8,6 +8,7 @@ import { loadConfig } from "../config.js";
 import { broadcastEvent, readData, updateData } from "../services/data-store.js";
 import { compileAndVerify, godotExecutable } from "../services/factory.js";
 import { characterImageSchema, characterPromptSchema, CharacterProviderError, generateFactoryCharacter } from "../services/factory-character.js";
+import { FactoryPublishError, publishFactoryRun, readFactoryPublication } from "../services/factory-publish.js";
 import { PhotoSegmentationError } from "../services/factory-photo.js";
 import { InvalidSpriteError } from "../services/factory-sprites.js";
 import { ProjectNotFoundError } from "../utils/errors.js";
@@ -92,6 +93,38 @@ factoryRouter.post("/runs", async (req, res, next) => {
   }
 });
 
+factoryRouter.post("/runs/:id/:runId/publish", async (req, res, next) => {
+  const id = projectId.safeParse(req.params.id);
+  const runId = z.string().regex(/^run-[0-9a-f-]{36}$/).safeParse(req.params.runId);
+  if (!id.success || !runId.success) {
+    res.status(400).json({ success: false, error: "Invalid factory project or run ID." });
+    return;
+  }
+  try {
+    const { projects } = await readData<DashboardData>("dashboard.json");
+    if (!projects.some(project => project.id === id.data && project.workflow === "playable-factory")) {
+      res.status(404).json({ success: false, error: "Factory project not found." });
+      return;
+    }
+    const manifest = resolveProjectWorkspace(path.join("playable-factory", id.data, runId.data, "result.json"));
+    const run: FactoryRunResult = JSON.parse(await readFile(manifest, "utf8"));
+    if (run.runId !== runId.data || run.projectId !== id.data || !run.passed) {
+      res.status(409).json({ success: false, error: "Only a verified run can be published." });
+      return;
+    }
+    const publication = await publishFactoryRun(path.dirname(manifest), godotExecutable(loadConfig().GODOT_BIN));
+    res.json({ success: true, data: publication });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT" && (error as NodeJS.ErrnoException).syscall === "open") {
+      res.status(404).json({ success: false, error: "Factory run or export asset not found." });
+    } else if (error instanceof FactoryPublishError) {
+      res.status(error.status).json({ success: false, error: error.message });
+    } else {
+      next(error);
+    }
+  }
+});
+
 factoryRouter.get("/projects/:id/latest", async (req, res, next) => {
   const id = projectId.safeParse(req.params.id);
   if (!id.success) {
@@ -111,6 +144,7 @@ factoryRouter.get("/projects/:id/latest", async (req, res, next) => {
     }
     const manifest = resolveProjectWorkspace(path.join("playable-factory", current.id, current.latestFactoryRunId, "result.json"));
     const result: FactoryRunResult = JSON.parse(await readFile(manifest, "utf8"));
+    result.publication = await readFactoryPublication(path.dirname(manifest));
     res.json({ success: true, data: result });
   } catch (error) {
     next(error);

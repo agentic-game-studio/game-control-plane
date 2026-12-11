@@ -22,6 +22,20 @@ Each run writes an editable `game/project.godot`, its `level_spec.json`, and a `
 
 Open the generated project in Godot and press F6 with `Main.tscn` open, or press F5 to play the project. Use the arrow keys to move and Space to jump. To compile your own level, replace `--demo-bug` with `--spec /absolute/path/to/level_spec.json`. The platformer template includes a single-threaded Web export preset.
 
+### Publish a verified game
+
+Install the Web export templates matching the API host’s Godot version, or set `GODOT_WEB_TEMPLATE` to its single-threaded release template ZIP. Install Wrangler and authenticate it for the intended Cloudflare account. Set `CLOUDFLARE_PAGES_PROJECT` to a dedicated Pages direct-upload project whose production branch is `main`. Publishing updates that project's production deployment. Each game's QR code uses the deployment-specific URL.
+
+Choose **Publish game to Cloudflare** on a verified run in the dashboard, or use the CLI:
+
+```sh
+pnpm --filter @game-studio/api factory:publish --run /absolute/path/to/run-directory
+```
+
+For a portable HTML5 folder, run `pnpm --filter @game-studio/api factory:export --run /absolute/path/to/run-directory --output /absolute/path/to/site`. Serve that folder over HTTP or HTTPS with `.wasm` served as `application/wasm`.
+
+The publisher builds from the trusted platformer template and playtests the export input again. It checks that Cloudflare serves the matching game data before returning the link. The run keeps the deployed files and receipt. The CLI also writes `play-on-mobile.png`. Open the URL or scan the QR on a phone and use the on-screen movement and jump controls.
+
 ---
 
 ## Table of Contents

@@ -55,7 +55,7 @@ export async function compileAndVerify(input: unknown, runsDir: string, binary: 
     filter: source => {
       const file = path.relative(template, source);
       return file === "" || file === "assets" || /^assets[/\\]\w+\.png$/.test(file)
-        || /^[\w-]+\.(gd|tscn)$/.test(file) || file === "project.godot" || file === "export_presets.cfg";
+        || /^[\w-]+\.(gd|tscn)$/.test(file) || file === "project.godot" || file === "export_presets.cfg" || file === "web-touch.js";
     },
   });
   try {

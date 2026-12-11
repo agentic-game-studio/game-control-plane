@@ -17,7 +17,7 @@ type RGB = [number, number, number];
 export class InvalidSpriteError extends Error {}
 
 // Coordinates in a sprite sheet are always local to one frame.
-function alphaBounds(image: Raster, left = 0, width = image.width): Hitbox | undefined {
+export function alphaBounds(image: Raster, left = 0, width = image.width): Hitbox | undefined {
   let x0 = width, x1 = -1, y0 = image.height, y1 = -1;
   for (let y = 0; y < image.height; y++) {
     let pixel = (y * image.width + left) * 4;

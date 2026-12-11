@@ -28,6 +28,11 @@ var progress_position := Vector2.ZERO
 var miss_image: Image
 var miss_position: Vector2
 var status_label: Label
+var touch_controls: JavaScriptObject
+var touch_callback: JavaScriptObject
+var touch_direction := 0.0
+var touch_jump := false
+var touch_restart := false
 
 func _ready() -> void:
 	var flags := OS.get_cmdline_user_args()
@@ -74,7 +79,23 @@ func _ready() -> void:
 		status_label.add_theme_font_size_override("font_size", 14)
 		status_label.text = "← →  Move       Space / ↑  Jump       Reach the flag"
 		add_child(status_label)
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web-touch.js"), true)
+			touch_callback = JavaScriptBridge.create_callback(_on_touch)
+			touch_controls = JavaScriptBridge.get_interface("window").installPlatformerTouch(touch_callback)
+			if touch_controls != null:
+				status_label.text = "Reach the flag"
 		draw_frame()
+
+func _on_touch(arguments: Array) -> void:
+	match arguments[0]:
+		"move": touch_direction = float(arguments[1])
+		"jump": touch_jump = true
+		"restart": touch_restart = true
+
+func _exit_tree() -> void:
+	if touch_controls != null:
+		touch_controls.destroy()
 
 func point(data: Dictionary) -> Vector2:
 	return Vector2(data.x, data.y)
@@ -90,6 +111,9 @@ func draw_frame() -> void:
 func _physics_process(delta: float) -> void:
 	if finished:
 		return
+	if touch_restart:
+		get_tree().reload_current_scene()
+		return
 	elapsed += delta
 	step += 1
 	if won or lost:
@@ -101,7 +125,9 @@ func _physics_process(delta: float) -> void:
 	if qa:
 		input = bot.controls(player, spec.physics, level, goal, elapsed)
 	else:
-		input = Vector2(Input.get_axis("ui_left", "ui_right"), float(Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("ui_up")))
+		input.x = clampf(Input.get_axis("ui_left", "ui_right") + touch_direction, -1.0, 1.0)
+		input.y = float(touch_jump or Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("ui_up"))
+		touch_jump = false
 	player.advance(input.x, input.y != 0, delta)
 	var world_box := Rect2(player.position + player.bounds.position, player.bounds.size)
 	level.collect(world_box)
@@ -113,7 +139,13 @@ func _physics_process(delta: float) -> void:
 	elif player.is_on_ceiling():
 		ceiling_hit = true
 	if not qa:
-		if won:
+		if touch_controls != null:
+			status_label.text = "%d points" % level.points
+			if won or hazard or fell:
+				lost = not won
+				var outcome := "Goal reached!" if won else "Try again."
+				touch_controls.finish("%s %d points. Tap Restart to play again." % [outcome, level.points])
+		elif won:
 			status_label.text = "Goal reached!       %d points       Space to play again" % level.points
 		elif hazard or fell:
 			lost = true

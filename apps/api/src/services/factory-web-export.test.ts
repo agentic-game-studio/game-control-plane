@@ -1,0 +1,107 @@
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+import { createPlatformerSpec } from "@game-studio/config";
+import { afterEach, expect, it } from "vitest";
+import sharp from "sharp";
+import { compileAndVerify, godotExecutable } from "./factory.js";
+import { exportVerifiedWeb } from "./factory-web-export.js";
+
+const template = fileURLToPath(new URL("../../../../templates/platformer_2d", import.meta.url));
+const binary = godotExecutable(process.env.GODOT_BIN);
+const hasGodot = spawnSync(binary, ["--version"], { encoding: "utf8" }).stdout?.startsWith("4.");
+const roots: string[] = [];
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map(root => fs.rm(root, { recursive: true, force: true })));
+});
+
+async function temp() {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "factory-web-"));
+  roots.push(root);
+  return root;
+}
+
+async function fixture() {
+  const root = await temp();
+  const run = path.join(root, "run-fixture");
+  const game = path.join(run, "game");
+  const evidence = path.join(run, "attempt-1");
+  const spec = createPlatformerSpec("web-export", false);
+  const report = { attempt: 1, passed: true, telemetrySummary: "Goal reached." };
+  const manifest = { projectId: spec.projectId, runId: "run-fixture", projectPath: game, passed: true, attempts: [{ report }] };
+  await fs.mkdir(evidence, { recursive: true });
+  await fs.cp(path.join(template, "assets"), path.join(game, "assets"), { recursive: true });
+  await Promise.all([
+    fs.writeFile(path.join(game, "level_spec.json"), JSON.stringify(spec)),
+    fs.writeFile(path.join(evidence, "level_spec.json"), JSON.stringify(spec)),
+    fs.writeFile(path.join(evidence, "qa_report.json"), JSON.stringify(report)),
+    fs.writeFile(path.join(run, "result.json"), JSON.stringify(manifest)),
+  ]);
+  return { run, game, evidence, output: path.join(root, "public"), manifest, spec };
+}
+
+it("requires a previously passed run with its own winning evidence and matching project path", async () => {
+  const { run, output, manifest, evidence } = await fixture();
+  for (const overrides of [{ passed: false }, { projectPath: "/other-project" }, { runId: "run-other" }]) {
+    await fs.writeFile(path.join(run, "result.json"), JSON.stringify({ ...manifest, ...overrides }));
+    await expect(exportVerifiedWeb(run, output, "unused")).rejects.toThrow();
+  }
+  await fs.writeFile(path.join(run, "result.json"), JSON.stringify(manifest));
+  await fs.writeFile(path.join(evidence, "qa_report.json"), JSON.stringify({ passed: false, attempt: 1, telemetrySummary: "Timed out", failureType: "TIMEOUT" }));
+  await expect(exportVerifiedWeb(run, output, "unused")).rejects.toThrow(/original QA evidence/);
+  await expect(fs.stat(output)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("rejects changed level data, mismatched sprite bounds, and assets outside the run", async () => {
+  const { run, game, output, spec } = await fixture();
+  const level = path.join(game, "level_spec.json");
+  await fs.writeFile(level, JSON.stringify({ ...spec, theme: "dungeon" }));
+  await expect(exportVerifiedWeb(run, output, "unused")).rejects.toThrow(/changed since/);
+  await fs.writeFile(level, JSON.stringify(spec));
+  const actor = path.join(game, "assets/player.png");
+  await fs.copyFile(path.join(game, "assets/background.png"), actor);
+  await expect(exportVerifiedWeb(run, output, "unused")).rejects.toThrow(/sprite dimensions/);
+  const emptySheet = await sharp({ create: { width: 384, height: 64, channels: 4, background: "#00000000" } }).png().toBuffer();
+  await fs.writeFile(actor, emptySheet);
+  await expect(exportVerifiedWeb(run, output, "unused")).rejects.toThrow(/verified hitbox/);
+  await fs.unlink(actor);
+  await fs.symlink(path.join(template, "assets/player.png"), actor);
+  await expect(exportVerifiedWeb(run, output, "unused")).rejects.toThrow();
+  await expect(fs.stat(output)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("preserves existing exports", async () => {
+  const { run, output } = await fixture();
+  await fs.mkdir(output);
+  const old = path.join(output, "index.html");
+  await fs.writeFile(old, "previous build");
+  await expect(exportVerifiedWeb(run, output, "unused")).rejects.toThrow(/empty output/);
+  expect(await fs.readFile(old, "utf8")).toBe("previous build");
+});
+
+it.skipIf(!hasGodot)("replays the current snapshot and stops if the game cannot finish", async () => {
+  const { run, game, output, spec, evidence } = await fixture();
+  spec.qaConfig.maxPlaytestSeconds = 1;
+  await fs.writeFile(path.join(game, "level_spec.json"), JSON.stringify(spec));
+  await fs.writeFile(path.join(evidence, "level_spec.json"), JSON.stringify(spec));
+  await expect(exportVerifiedWeb(run, output, binary)).rejects.toThrow(/failed its Godot playtest/);
+  await expect(fs.stat(output)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it.skipIf(!hasGodot || !process.env.GODOT_WEB_TEMPLATE)("exports a real repaired run with trusted code and a Pages-sized runtime", async () => {
+  const root = await temp();
+  const run = await compileAndVerify(createPlatformerSpec("web-export", true), root, binary);
+  expect(run.attempts.map(attempt => attempt.report.passed)).toEqual([false, true]);
+  await fs.writeFile(path.join(run.projectPath, "Main.gd"), "Edited after the verified run");
+  const output = path.join(root, "web");
+  await exportVerifiedWeb(path.dirname(run.projectPath), output, binary);
+  const html = await fs.readFile(path.join(output, "index.html"), "utf8");
+  expect(html).toMatch(/GODOT_THREADS_ENABLED\s*=\s*false/);
+  const wasm = gunzipSync(await fs.readFile(path.join(output, "index.wasm.gz")));
+  expect(wasm.subarray(0, 4)).toEqual(Buffer.from([0, 97, 115, 109]));
+  expect(await fs.readFile(path.join(output, "_routes.json"), "utf8")).toContain("/index.wasm");
+  for (const file of await fs.readdir(output)) expect((await fs.stat(path.join(output, file))).size).toBeLessThanOrEqual(25 * 1024 * 1024);
+}, 180_000);

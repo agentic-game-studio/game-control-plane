@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import fs from "fs";
 import path from "path";
 import { workspaceDir } from "./workspace";
@@ -29,6 +29,22 @@ interface Project {
   engine: string | null;
   workflow?: "playable-factory";
   latestFactoryRunId?: string;
+}
+
+// The PNG encodes the fixture URL and is served inline just like a published run's QR.
+const publishedGame = {
+  url: "https://factory-test.pages.dev/",
+  qrDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACUAAAAlAQMAAAD/ULJAAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAAsSAAALEgHS3X78AAAAuklEQVQImWNgwAH4n83e38DAodSk0MDAvVJDr4GBe03POhD787oGBg79GoUGBv5Xq/Y3MDDwBDYwMHA/NLVjYGC+N7uigYEhiUGDgYHDe8VeBgauLzzTGBh45Ap3NDDw6f27xsDA7n4xk4GBQ3lbGwMDv+D8XQ0MXG9afjEwcLZodTIwcGe3/G5gYOD/1N/AwP+och0DA4eOd0cDA/c6lV8gNxxyY2DgXmNYDzJh5VIGBv5XslK4/MAAAD1QNHxyhkkHAAAAAElFTkSuQmCC",
+};
+
+async function expectSharingLinks(section: Locator) {
+  await expect(section.getByRole("link", { name: "Open playable game" })).toHaveAttribute("href", publishedGame.url);
+  const qr = section.getByRole("img", { name: "Scan to play this platformer on your phone" });
+  await expect(qr).toBeVisible();
+  await expect(qr).toHaveAttribute("src", publishedGame.qrDataUrl);
+  await expect(qr).toHaveJSProperty("naturalWidth", 37);
+  await expect(section.getByRole("link", { name: "Download QR code" })).toHaveAttribute("href", publishedGame.qrDataUrl);
+  await expect(section.getByRole("button", { name: "Publish game to Cloudflare" })).toHaveCount(0);
 }
 
 const createdProjectIds: string[] = [];
@@ -197,8 +213,10 @@ test.describe("UI: Dashboard Project Creation", () => {
   });
 
   for (const verified of [true, false]) {
-    test(`factory shows ${verified ? "verified" : "failed"} evidence and restores it on reload`, async ({ page }) => {
+    test(verified ? "verified factory publishes a playable link and downloadable QR that persist after close and reload" : "failed factory keeps publishing hidden after close and reload", async ({ page }) => {
       const projectName = `Factory UI ${Date.now()}`;
+      let publication: typeof publishedGame | undefined;
+      let publishCalls = 0;
       const result = {
         runId: "run-1",
         projectId: "",
@@ -220,8 +238,17 @@ test.describe("UI: Dashboard Project Creation", () => {
         createdProjectIds.push(body.projectId);
         await route.fulfill({ json: { success: true, data: result } });
       });
+      await page.route("**/api/factory/runs/*/*/publish", async (route) => {
+        expect(route.request().method()).toBe("POST");
+        expect(new URL(route.request().url()).pathname).toBe(`/api/factory/runs/${result.projectId}/${result.runId}/publish`);
+        expect(route.request().headers()["x-api-key"]).toBe(API_KEY);
+        publishCalls++;
+        publication = publishedGame;
+        await route.fulfill({ json: { success: true, data: publication } });
+      });
       await page.route("**/api/factory/projects/*/latest", (route) =>
-        route.fulfill({ json: { success: true, data: result.projectId && route.request().url().includes(result.projectId) ? result : null } })
+        route.fulfill({ json: { success: true, data: result.projectId && route.request().url().includes(result.projectId)
+          ? { ...result, publication } : null } })
       );
 
       await page.getByRole("button", { name: /NEW_PROJ/ }).click();
@@ -233,10 +260,33 @@ test.describe("UI: Dashboard Project Creation", () => {
       const heading = verified ? "Verified prototype" : "Prototype failed verification";
       await expect(dialog.getByRole("heading", { name: heading })).toBeVisible();
       await expect(dialog.getByText(result.projectPath)).toBeVisible();
-      if (verified) await expect(dialog.getByText(/Moved the goal/)).toBeVisible();
+      const publishButton = dialog.getByRole("button", { name: "Publish game to Cloudflare" });
+      if (verified) {
+        await expect(dialog.getByText(/Moved the goal/)).toBeVisible();
+        await publishButton.click();
+        await expectSharingLinks(dialog);
+        const downloading = page.waitForEvent("download");
+        await dialog.getByRole("link", { name: "Download QR code" }).click();
+        const download = await downloading;
+        expect(download.suggestedFilename()).toBe("play-on-mobile.png");
+        const downloadedPath = await download.path();
+        expect(fs.readFileSync(downloadedPath!)).toEqual(Buffer.from(publishedGame.qrDataUrl.split(",")[1], "base64"));
+      } else {
+        await expect(publishButton).toHaveCount(0);
+        await expect(dialog.getByRole("link", { name: "Download QR code" })).toHaveCount(0);
+      }
       await dialog.getByRole("button", { name: "Done" }).click();
-      await page.reload();
-      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+      const latest = page.getByRole("region", { name: "Factory run result" });
+      for (const reload of [false, true]) {
+        if (reload) await page.reload();
+        await expect(latest.getByRole("heading", { name: heading })).toBeVisible();
+        if (verified) await expectSharingLinks(latest);
+        else {
+          await expect(latest.getByRole("button", { name: "Publish game to Cloudflare" })).toHaveCount(0);
+          await expect(latest.getByRole("link", { name: "Open playable game" })).toHaveCount(0);
+        }
+      }
+      expect(publishCalls).toBe(verified ? 1 : 0);
     });
   }
 

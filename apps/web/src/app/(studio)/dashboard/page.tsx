@@ -245,7 +245,7 @@ export default function DashboardPage() {
         <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-0">
           {/* Project Grid */}
           <div className="flex-[2] min-h-0">
-            {currentProject?.workflow === "playable-factory" && <LatestFactoryRun key={currentProject.id} projectId={currentProject.id} />}
+            {modal !== "factory" && currentProject?.workflow === "playable-factory" && <LatestFactoryRun key={currentProject.id} projectId={currentProject.id} />}
             <ProjectGrid
               projects={data.projects}
               currentProject={currentProject}

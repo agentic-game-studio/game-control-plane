@@ -26,4 +26,10 @@ export interface FactoryRunResult {
   /** Absolute directory containing the editable project.godot on the API host. */
   projectPath: string;
   attempts: FactoryAttempt[];
+  publication?: FactoryPublication;
+}
+
+export interface FactoryPublication {
+  url: string;
+  qrDataUrl: string;
 }
