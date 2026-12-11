@@ -1,0 +1,21 @@
+{
+  "sdk": "Adform Android SDK 2.22.0",
+  "environment": "Android 15 emulator; default Android System WebView 124.0.6367.219; MRAID 2.0",
+  "archive": "chelsea-playable-ad.zip",
+  "bytes": 4897546,
+  "headroomBytes": 102454,
+  "sha256": "b759c37692f9c127f0665529cc7295547d826b29c5c564a07f8afaa0d5799f93",
+  "clickThrough": {
+    "url": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+    "title": "Studio OS Platformer"
+  },
+  "results": [
+    "load",
+    "pause",
+    "resume",
+    "goal",
+    "click-through",
+    "size"
+  ],
+  "consoleNote": "WebView logged a file-origin service-worker registration error; all requested checks completed."
+}

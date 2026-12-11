@@ -1,6 +1,6 @@
 # Playable ads beta verification
 
-On 11 December 2026, the [verified Chelsea platformer](../milestone-6/README.md) reached the goal in touch-enabled Chromium with simulated MRAID 2.0 and 3.0 hosts. The final ZIP passed its integrity check at **4,897,533 bytes**, leaving **102,467 bytes** under the strict 5,000,000-byte limit. Production ad-network SDK acceptance remains unverified.
+On 11 December 2026, the [verified Chelsea platformer](../milestone-6/README.md) reached the goal in touch-enabled Chromium with simulated MRAID 2.0 and 3.0 hosts. The initial beta ZIP passed its integrity check at **4,897,533 bytes**, leaving **102,467 bytes** under the strict 5,000,000-byte limit. The subsequent [Adform Android verification](adform-android/README.md) records the rebuilt ZIP and the default-user-agent SDK retest.
 
 | Simulated host | Startup and visibility check | Playthrough |
 | --- | --- | --- |

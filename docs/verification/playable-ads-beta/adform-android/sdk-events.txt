@@ -1,0 +1,7 @@
+12-11 13:25:44.984  4491  4491 I Chelsea : overlay loaded
+12-11 13:25:45.323  4491  4491 I Chelsea : overlay shown
+12-11 13:25:48.886  4491  4491 D AdformSDK: webview console message: Uncaught (in promise) SecurityError: Failed to get a ServiceWorkerRegistration: The URL protocol of the current origin ('file://') is not supported.
+12-11 13:25:48.886  4491  4491 I chromium: [INFO:CONSOLE(0)] "Uncaught (in promise) SecurityError: Failed to get a ServiceWorkerRegistration: The URL protocol of the current origin ('file://') is not supported.", source: file:///android_assets/ (0)
+12-11 13:26:26.168  4491  4491 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F
+12-11 13:26:26.228  4491  4491 I Chelsea : SDK onAdClick
+12-11 13:26:26.228  4491  4491 I Chelsea : SDK onAdLeftApplication

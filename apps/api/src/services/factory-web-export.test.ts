@@ -9,7 +9,7 @@ import { afterEach, expect, it } from "vitest";
 import { unzipSync } from "fflate";
 import sharp from "sharp";
 import { compileAndVerify, godotExecutable } from "./factory.js";
-import { checkAdSize, exportFactoryArchive, exportVerifiedWeb } from "./factory-web-export.js";
+import { fixWebViewRuntimeDetection, checkAdSize, exportFactoryArchive, exportVerifiedWeb } from "./factory-web-export.js";
 
 const template = fileURLToPath(new URL("../../../../templates/platformer_2d", import.meta.url));
 const binary = godotExecutable(process.env.GODOT_BIN);
@@ -147,4 +147,19 @@ it.skipIf(!hasGodot || !process.env.GODOT_WEB_TEMPLATE)("packages the host bridg
   expect(html).toContain(JSON.stringify(destination));
   expect(html).toContain("GODOT_THREADS_ENABLED = false");
   expect(files["index.pck"].length).toBeGreaterThan(0);
+});
+
+it("applies the Safari minimum only to Safari and leaves the Chromium minimum intact", () => {
+  const source = String.raw`const currentSafariVersion=userAgent.includes("Safari/")&&userAgent.match(/Version\/(\d+)/)?Number(RegExp.$1):Infinity;
+    if (currentSafariVersion < 15) return "old Safari";
+    const chrome = userAgent.match(/Chrome\/(\d+)/);
+    return chrome && Number(chrome[1]) < 100 ? "old Chromium" : "supported";`;
+  const fixed = fixWebViewRuntimeDetection(source);
+  const check = new Function("userAgent", fixed);
+  const android = "Mozilla/5.0 (Linux; Android 15; wv) Version/4.0 Chrome/124.0 Mobile Safari/537.36";
+  expect(check(android)).toBe("supported");
+  expect(check(android.replace("Chrome/124", "Chrome/99"))).toBe("old Chromium");
+  expect(check("Version/14.1 Mobile Safari/605.1")).toBe("old Safari");
+  expect(check("Version/17.0 Mobile Safari/605.1")).toBe("supported");
+  expect(fixWebViewRuntimeDetection(fixed)).toBe(fixed);
 });

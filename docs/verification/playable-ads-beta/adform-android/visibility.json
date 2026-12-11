@@ -1,0 +1,39 @@
+{
+  "before": {
+    "view": true,
+    "hidden": false,
+    "active": true,
+    "offer": true,
+    "game": "Hold an arrow to move. Tap Jump to clear gaps."
+  },
+  "paused": {
+    "view": false,
+    "hidden": false,
+    "active": false,
+    "offer": false,
+    "game": "Hold an arrow to move. Tap Jump to clear gaps."
+  },
+  "resumed": {
+    "view": true,
+    "hidden": false,
+    "active": true,
+    "offer": true,
+    "game": "Hold an arrow to move. Tap Jump to clear gaps."
+  },
+  "events": [
+    {
+      "event": "mraid",
+      "time": 1796970360351,
+      "exposed": false,
+      "active": false,
+      "hidden": false
+    },
+    {
+      "event": "mraid",
+      "time": 1796970361950,
+      "exposed": true,
+      "active": true,
+      "hidden": false
+    }
+  ]
+}

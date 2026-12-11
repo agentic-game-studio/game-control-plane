@@ -139,6 +139,15 @@ export function checkAdSize(bytes: number) {
     `MRAID ZIP is ${bytes} bytes. Use the compact Web template to stay below 5,000,000 bytes.`);
 }
 
+// Emscripten 4.0.20 reads Android WebView's "Version/4.0 ... Safari/" as a Safari
+// version. Narrow that generated predicate so Chromium still uses its own version check.
+export function fixWebViewRuntimeDetection(loader: string): string {
+  return loader.replace(
+    /(\bcurrentSafariVersion\s*=\s*)(userAgent\.includes\(["']Safari\/["']\)\s*&&\s*userAgent\.match\()/,
+    '$1!userAgent.includes("Android") && $2',
+  );
+}
+
 async function prepareWebAssets(output: string, format: WebExportFormat) {
   const html = await fs.readFile(path.join(output, "index.html"), "utf8");
   if (!/const GODOT_THREADS_ENABLED\s*=\s*false/.test(html)) throw new Error("Godot did not export a single-threaded Web build.");
@@ -148,6 +157,10 @@ async function prepareWebAssets(output: string, format: WebExportFormat) {
   for (const dependency of ["index.js", "index.pck"]) {
     if (!(await fs.stat(path.join(output, dependency))).size) throw new Error("Empty Godot Web export: " + dependency);
   }
+  const loaderPath = path.join(output, "index.js");
+  const loader = await fs.readFile(loaderPath, "utf8");
+  const corrected = fixWebViewRuntimeDetection(loader);
+  if (corrected !== loader) await fs.writeFile(loaderPath, corrected);
   if (format !== "pages") return;
   await fs.writeFile(wasmPath + ".gz", await compress(wasm, { level: 9 }));
   await fs.unlink(wasmPath);
