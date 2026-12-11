@@ -56,6 +56,8 @@ function normalizeProject(project: Partial<Project>): Project {
     progress: project.progress ?? 0,
     status: project.status ?? "active",
     workspacePath: project.workspacePath ?? null,
+    workflow: project.workflow,
+    latestFactoryRunId: project.latestFactoryRunId,
     icon: project.icon ?? "folder",
     createdAt: project.createdAt ?? new Date().toISOString(),
     updatedAt: project.updatedAt ?? new Date().toISOString(),
@@ -498,6 +500,10 @@ dashboardRouter.get("/projects/:id", async (req: Request, res: Response) => {
 dashboardRouter.post("/projects", async (req: Request, res: Response) => {
   const body = req.body as CreateProjectRequest;
 
+  if (body.workflow !== undefined && body.workflow !== "playable-factory") {
+    res.status(400).json({ success: false, error: "Unknown project workflow" });
+    return;
+  }
   if (!body.name) {
     res.status(400).json({ success: false, error: "name is required" });
     return;
@@ -561,6 +567,7 @@ dashboardRouter.post("/projects", async (req: Request, res: Response) => {
       progress: 0,
       status: "active",
       workspacePath,
+      workflow: body.workflow,
       icon: body.icon ?? "folder",
       createdAt: now,
       updatedAt: now,
@@ -586,14 +593,11 @@ dashboardRouter.post("/projects", async (req: Request, res: Response) => {
     // shouldn't be polluted with side-channel metadata.
     let deduped: Project | null = null;
     await updateData<DashboardData>("dashboard.json", (data) => {
-      // Match by workspacePath when present (most specific — two
-      // projects can't share a workspace) or by name when not. The
-      // dedup is intentionally lenient on name only because users
-      // often want multiple projects named similarly; a strict
-      // name-only match would be a foot-gun.
+      // A factory project receives its workspace after verification. Each new
+      // factory request gets a distinct project, even when names match.
       const dup = data.projects.find((p) =>
         (workspacePath && p.workspacePath && p.workspacePath === workspacePath) ||
-        (!workspacePath && p.name === body.name),
+        (!workspacePath && !body.workflow && !p.workflow && p.name === body.name),
       );
       if (dup) {
         deduped = dup;

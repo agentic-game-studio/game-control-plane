@@ -23,6 +23,7 @@ import { autonomousRouter, abortAllLoops, recoverStaleLoopStates } from "./route
 import { gddRouter } from "./routes/gdd.js";
 import { buildsRouter } from "./routes/builds.js";
 import { researchRouter } from "./routes/research.js";
+import { factoryRouter } from "./routes/factory.js";
 import { pipelineRouter } from "./routes/pipeline.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { authMiddleware } from "./middleware/auth.js";
@@ -349,6 +350,8 @@ app.use("/api/builds", rateLimiter);
 app.use("/api/builds", buildsRouter);
 app.use("/api/research/analyze", rateLimiter);
 app.use("/api/research", researchRouter);
+app.use("/api/factory/runs", rateLimiter);
+app.use("/api/factory", factoryRouter);
 app.use("/api/pipeline/start", rateLimiter);
 app.use("/api/pipeline", pipelineRouter);
 app.use("/api/assets", assetsRouter);

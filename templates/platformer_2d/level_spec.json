@@ -1,0 +1,112 @@
+{
+  "version": "1.0",
+  "projectId": "platformer-demo",
+  "template": "platformer_2d",
+  "theme": "space",
+  "physics": {
+    "gravity": 980,
+    "playerSpeed": 260,
+    "jumpVelocity": -480,
+    "maxJumpDistancePx": 254,
+    "maxJumpHeightPx": 117
+  },
+  "assets": {
+    "playerSprite": {
+      "url": "res://assets/player.png",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "run": [
+          2,
+          4
+        ],
+        "jump": [
+          5,
+          5
+        ]
+      },
+      "hitbox": {
+        "offsetX": 20,
+        "offsetY": 16,
+        "width": 24,
+        "height": 48
+      }
+    },
+    "enemySprite": {
+      "url": "res://assets/enemy.png",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "run": [
+          2,
+          4
+        ],
+        "jump": [
+          5,
+          5
+        ]
+      },
+      "hitbox": {
+        "offsetX": 20,
+        "offsetY": 16,
+        "width": 24,
+        "height": 48
+      }
+    },
+    "tilesetUrl": "res://assets/tileset.png",
+    "backgroundUrl": "res://assets/background.png"
+  },
+  "level": {
+    "widthPx": 1200,
+    "heightPx": 540,
+    "spawnPoint": {
+      "x": 54,
+      "y": 320
+    },
+    "goalPoint": {
+      "x": 1110,
+      "y": 335
+    },
+    "platforms": [
+      {
+        "id": "p1",
+        "x": 0,
+        "y": 360,
+        "width": 400,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p2",
+        "x": 500,
+        "y": 360,
+        "width": 240,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p3",
+        "x": 840,
+        "y": 360,
+        "width": 360,
+        "height": 48,
+        "type": "solid"
+      }
+    ],
+    "collectibles": [],
+    "enemies": []
+  },
+  "qaConfig": {
+    "maxPlaytestSeconds": 30,
+    "requireGoalReached": true,
+    "injectDemoBug": false
+  }
+}

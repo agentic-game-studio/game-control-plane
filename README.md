@@ -1,8 +1,20 @@
 # Game Studio Control Plane
 
-> **NO RULES. JUST CREATE.**
+Studio_OS turns a validated level specification into an editable Godot 4 platformer. New projects start in the Playable Factory. The Board Room remains available for agent-led production.
 
-End-to-end AI-native game production — from a single prompt to a **playable, tested, exportable** Godot game. Not a demo chatbot: a **54-agent studio** with skills, director gates, Kanban quest tracking, autonomous loops, deep research, asset generation, and release pipelines.
+## Run the Playable Factory
+
+From the studio dashboard, choose **New Project**, pick a theme, and select **Build and verify**. Enable the repair demonstration to see the bot miss a jump, inspect the recorded geometry change, and see whether the next playthrough reaches the goal.
+
+For a local run without starting the studio or configuring a model provider, install the repository dependencies and Godot 4 (tested with 4.4.1 and 4.6.2). Set `GODOT_BIN` to the Godot executable if it is outside the default search path. Docker deployments need a Linux Godot executable and its runtime libraries on the API host.
+
+```sh
+pnpm --filter @game-studio/api factory --output /tmp/playable-factory --demo-bug
+```
+
+Each run writes an editable `game/project.godot`, its `level_spec.json`, and a `result.json` manifest. Each attempt retains its input, engine report, and physics telemetry. A failed attempt includes its gameplay frame and any geometry patch applied before the next attempt. The runner stops when the player reaches the goal, encounters a failure it cannot repair, or uses all three repairs.
+
+Open the generated project in Godot and press F6 with `Main.tscn` open, or press F5 to play the project. Use the arrow keys to move and Space to jump. To compile your own level, replace `--demo-bug` with `--spec /absolute/path/to/level_spec.json`. The platformer template includes a single-threaded Web export preset.
 
 ---
 

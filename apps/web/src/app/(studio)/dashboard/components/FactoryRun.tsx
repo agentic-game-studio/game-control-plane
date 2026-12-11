@@ -1,0 +1,121 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CreateProjectRequest, FactoryRunResult, Project } from "@game-studio/types";
+import { Modal } from "@/components/Modal";
+import { apiFetch } from "@/lib/api";
+
+function RunEvidence({ result }: { result: FactoryRunResult }) {
+  return (
+    <section aria-label="Factory run result" className="flex flex-col gap-3 border-2 border-black bg-white p-4">
+      <h3 className={`text-lg font-bold ${result.passed ? "text-green-800" : "text-red-800"}`}>
+        {result.passed ? "Verified prototype" : "Prototype failed verification"}
+      </h3>
+      <ol className="flex flex-col gap-2">
+        {result.attempts.map(({ report, patch }) => (
+          <li key={report.attempt} className="border-l-2 border-gray-400 pl-3 text-sm">
+            <strong>Attempt {report.attempt} · {report.passed ? "Passed" : "Failed"}</strong>
+            {report.failureType && <span> · {report.failureType}</span>}
+            <p>{report.telemetrySummary}</p>
+            {patch && <p>Repair applied · {patch.description}</p>}
+          </li>
+        ))}
+      </ol>
+      <div className="border-t pt-2 text-sm">
+        <strong>Editable Godot project on the API host</strong>
+        <code className="block break-all select-all">{result.projectPath}</code>
+      </div>
+    </section>
+  );
+}
+
+export function LatestFactoryRun({ projectId }: { projectId: string }) {
+  const [result, setResult] = useState<FactoryRunResult | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch<FactoryRunResult | null>(`/api/factory/projects/${encodeURIComponent(projectId)}/latest`, {
+      signal: controller.signal,
+    }).then(setResult).catch((err) => {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not load factory run");
+    });
+    return () => controller.abort();
+  }, [projectId]);
+  if (error) return <p role="alert">Could not load the latest factory run. {error}</p>;
+  return result ? <RunEvidence result={result} /> : null;
+}
+
+interface FactoryModalProps {
+  createProject: (request: CreateProjectRequest) => Promise<Project>;
+  onClose: () => void;
+  onManual: () => void;
+  onComplete: (projectId: string) => void;
+}
+
+const THEMES = { cyberpunk: "Cyberpunk", dungeon: "Dungeon", space: "Space", brand_custom: "Custom brand" };
+const fieldClass = "mt-1 w-full border-2 border-black bg-[#faf8ff] p-2 text-sm";
+
+export function FactoryModal({ createProject, onClose, onManual, onComplete }: FactoryModalProps) {
+  const [name, setName] = useState("");
+  const [theme, setTheme] = useState("cyberpunk");
+  const [injectDemoBug, setInjectDemoBug] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<FactoryRunResult | null>(null);
+  const projectRef = useRef<Project | null>(null);
+  const inFlight = useRef(false);
+  const close = useCallback(() => {
+    if (!inFlight.current) onClose();
+  }, [onClose]);
+  async function run() {
+    if (inFlight.current || !name.trim()) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const project = projectRef.current ?? await createProject({
+        name: name.trim(), engine: "godot", icon: "sports_esports",
+        workflow: "playable-factory", workspacePath: null,
+      });
+      projectRef.current = project;
+      const runResult = await apiFetch<FactoryRunResult>("/api/factory/runs", {
+        method: "POST",
+        body: JSON.stringify({ projectId: project.id, theme, injectDemoBug }),
+      }, 180_000);
+      setResult(runResult);
+      onComplete(project.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not run Playable Factory");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal isOpen onClose={close} title="Playable Factory"
+      onSubmit={result ? undefined : run} submitLabel={busy ? "Building and testing…" : "Build and verify"}
+      submitDisabled={busy || !name.trim()} cancelLabel={result ? "Done" : "Cancel"}>
+      {result ? <RunEvidence result={result} /> : (
+        <div className="flex flex-col gap-4">
+          <p>Build a 2D Godot platformer and test it in a headless playthrough.</p>
+          <label className="font-bold">Project name
+            <input className={fieldClass} maxLength={100} value={name} disabled={busy || !!projectRef.current}
+              onChange={(event) => setName(event.target.value)} placeholder="Enter project name..." />
+          </label>
+          <label className="font-bold">Theme
+            <select className={fieldClass} value={theme} disabled={busy} onChange={(event) => setTheme(event.target.value)}>
+              {Object.entries(THEMES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={injectDemoBug} disabled={busy} onChange={(event) => setInjectDemoBug(event.target.checked)} />
+            Demonstrate a failed test and automatic repair
+          </label>
+          {busy && <p role="status">Building the level and running Godot verification…</p>}
+          {error && <p role="alert" className="text-red-800">{error}</p>}
+          {!projectRef.current && !busy && <button className="self-start text-sm underline" onClick={onManual}>Set up a workspace manually</button>}
+        </div>
+      )}
+    </Modal>
+  );
+}

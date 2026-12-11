@@ -17,3 +17,4 @@ export * from "./builds.js";
 export * from "./metrics.js";
 export * from "./pipeline.js";
 export * from "./engine-adapter.js";
+export * from "./factory.js";

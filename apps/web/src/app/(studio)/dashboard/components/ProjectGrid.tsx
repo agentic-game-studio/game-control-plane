@@ -156,7 +156,7 @@ export function ProjectGrid({
             No active directories found.
           </p>
           <p className="font-[var(--font-terminal)] text-xs text-[#737688] mt-1">
-            Use CLOUD_DEMO for an online judge-safe project, or create a new project.
+            Choose New Project to build and verify your first Godot platformer.
           </p>
         </div>
       )}

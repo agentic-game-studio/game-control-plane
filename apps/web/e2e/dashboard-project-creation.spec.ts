@@ -27,6 +27,8 @@ interface Project {
   name: string;
   workspacePath: string | null;
   engine: string | null;
+  workflow?: "playable-factory";
+  latestFactoryRunId?: string;
 }
 
 const createdProjectIds: string[] = [];
@@ -132,6 +134,25 @@ test.describe("API: Project Creation Validation", () => {
     createdProjectIds.push(result.data.id);
   });
 
+  test("keeps same-name factory runs independent from each other and manual projects", async ({ request }) => {
+    const name = `Shared name ${Date.now()}`;
+    const ids = new Set<string>();
+    for (const workflow of [undefined, "playable-factory", "playable-factory"]) {
+      const response = await request.post(`${BASE_URL}/api/dashboard/projects`, {
+        headers: { "x-api-key": API_KEY },
+        data: { name, workflow, latestFactoryRunId: "client-supplied" },
+      });
+      expect(response.ok()).toBe(true);
+      const { data }: ApiResponse<Project> = await response.json();
+      createdProjectIds.push(data.id);
+      ids.add(data.id);
+      expect(data.workspacePath).toBeNull();
+      expect(data.workflow).toBe(workflow);
+      expect(data.latestFactoryRunId).toBeUndefined();
+    }
+    expect(ids.size).toBe(3);
+  });
+
   test("allows project without workspace path", async ({ request }) => {
     const response = await request.post(`${BASE_URL}/api/dashboard/projects`, {
       headers: { "x-api-key": API_KEY },
@@ -175,10 +196,53 @@ test.describe("UI: Dashboard Project Creation", () => {
     await page.waitForSelector("text=ACTIVE_DIRECTORIES", { timeout: 15_000 });
   });
 
+  for (const verified of [true, false]) {
+    test(`factory shows ${verified ? "verified" : "failed"} evidence and restores it on reload`, async ({ page }) => {
+      const projectName = `Factory UI ${Date.now()}`;
+      const result = {
+        runId: "run-1",
+        projectId: "",
+        passed: verified,
+        projectPath: "/workspace/factory-runs/run-1/game",
+        attempts: [{
+          report: { attempt: 1, passed: false, failureType: "unreachable_goal", telemetrySummary: "Goal was out of reach" },
+          ...(verified ? { patch: { description: "Moved the goal into reach" } } : {}),
+        }, ...(verified ? [{ report: { attempt: 2, passed: true, telemetrySummary: "Goal reached" } }] : [])],
+      };
+      await page.route("**/api/factory/runs", async (route) => {
+        const body = route.request().postDataJSON();
+        expect(body.theme).toBe("space");
+        expect(body.injectDemoBug).toBe(true);
+        expect(route.request().headers()["x-api-key"]).toBe(API_KEY);
+        result.projectId = body.projectId;
+        createdProjectIds.push(body.projectId);
+        await route.fulfill({ json: { success: true, data: result } });
+      });
+      await page.route("**/api/factory/projects/*/latest", (route) =>
+        route.fulfill({ json: { success: true, data: result.projectId && route.request().url().includes(result.projectId) ? result : null } })
+      );
+
+      await page.getByRole("button", { name: /NEW_PROJ/ }).click();
+      const dialog = page.getByRole("dialog", { name: "Playable Factory" });
+      await dialog.getByLabel("Project name").fill(projectName);
+      await dialog.getByLabel("Theme").selectOption("space");
+      await dialog.getByRole("checkbox").check();
+      await dialog.getByRole("button", { name: "Build and verify" }).click();
+      const heading = verified ? "Verified prototype" : "Prototype failed verification";
+      await expect(dialog.getByRole("heading", { name: heading })).toBeVisible();
+      await expect(dialog.getByText(result.projectPath)).toBeVisible();
+      if (verified) await expect(dialog.getByText(/Moved the goal/)).toBeVisible();
+      await dialog.getByRole("button", { name: "Done" }).click();
+      await page.reload();
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    });
+  }
+
   test("can create a project with relative workspace path via UI", async ({ page, request }) => {
     // Click + NEW_PROJ button to open modal
     await page.click('button:has-text("NEW_PROJ")');
-    await expect(page.getByText("NEW PROJECT")).toBeVisible();
+    await page.getByRole("button", { name: "Set up a workspace manually" }).click();
+    await expect(page.getByRole("heading", { name: "NEW PROJECT", exact: true })).toBeVisible();
 
     // Fill in project details
     const projectName = `E2E Relative ${Date.now()}`;
@@ -210,7 +274,8 @@ test.describe("UI: Dashboard Project Creation", () => {
     try {
       // Click + NEW_PROJ button
       await page.click('button:has-text("NEW_PROJ")');
-      await expect(page.getByText("NEW PROJECT")).toBeVisible();
+      await page.getByRole("button", { name: "Set up a workspace manually" }).click();
+      await expect(page.getByRole("heading", { name: "NEW PROJECT", exact: true })).toBeVisible();
 
       const projectName = `E2E Absolute ${Date.now()}`;
       await page.fill('input[placeholder="Enter project name..."]', projectName);
@@ -246,7 +311,8 @@ test.describe("UI: Dashboard Project Creation", () => {
   test("shows red validation for non-existent absolute path", async ({ page }) => {
     // Click + NEW_PROJ button
     await page.click('button:has-text("NEW_PROJ")');
-    await expect(page.getByText("NEW PROJECT")).toBeVisible();
+    await page.getByRole("button", { name: "Set up a workspace manually" }).click();
+    await expect(page.getByRole("heading", { name: "NEW PROJECT", exact: true })).toBeVisible();
 
     // Fill in a non-existent absolute path
     await page.fill('input[placeholder="Enter project name..."]', "Bad Path");

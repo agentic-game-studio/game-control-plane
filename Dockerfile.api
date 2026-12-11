@@ -52,6 +52,7 @@ RUN npm install -g pnpm@10.34.10 \
     && groupadd --system --gid 1001 nodejs 2>/dev/null || true \
     && useradd --system --uid 1001 --gid nodejs --create-home --shell /bin/bash node 2>/dev/null || true
 
+COPY --chown=node:nodejs templates/platformer_2d ./templates/platformer_2d
 COPY docker-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 

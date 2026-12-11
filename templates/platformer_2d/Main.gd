@@ -1,0 +1,198 @@
+extends Node2D
+
+const Level = preload("res://Level.gd")
+const Runner = preload("res://Player.gd")
+const Controller = preload("res://QABotController.gd")
+const Frame = preload("res://GameFrame.gd")
+
+var level: Level
+var player: Runner
+var bot := Controller.new()
+var frame := Frame.new()
+var display_texture: ImageTexture
+var spec: Dictionary
+var goal: Vector2
+var spawn: Vector2
+var qa := false
+var attempt := 1
+var step := 0
+var elapsed := 0.0
+var next_sample := 0.1
+var telemetry: FileAccess
+var won := false
+var lost := false
+var ceiling_hit := false
+var finished := false
+var stuck := 0.0
+var progress_position := Vector2.ZERO
+var miss_image: Image
+var miss_position: Vector2
+var status_label: Label
+
+func _ready() -> void:
+	var flags := OS.get_cmdline_user_args()
+	qa = "--qa-mode" in flags
+	for flag in flags:
+		if flag.begins_with("--attempt="):
+			attempt = flag.trim_prefix("--attempt=").to_int()
+	# Keep the same simulation delta when the runner fast-forwards game time.
+	if qa:
+		Engine.physics_ticks_per_second = roundi(60 * Engine.time_scale)
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://level_spec.json"))
+	if not data is Dictionary:
+		abort_run("Could not read level_spec.json as a JSON object.")
+		return
+	spec = data
+	if not frame.configure(spec):
+		abort_run("Failed to load template textures.")
+		return
+	spawn = point(spec.level.spawnPoint)
+	goal = point(spec.level.goalPoint)
+	level = Level.new()
+	level.configure(spec)
+	add_child(level)
+	player = Runner.new()
+	player.configure(spec)
+	player.position = spawn
+	add_child(player)
+	progress_position = spawn
+	if qa:
+		telemetry = FileAccess.open("res://telemetry.jsonl", FileAccess.WRITE)
+		if telemetry == null:
+			abort_run("Could not open telemetry.jsonl.")
+		else:
+			sample("")
+	else:
+		var sprite := Sprite2D.new()
+		display_texture = ImageTexture.create_from_image(frame.image)
+		sprite.texture = display_texture
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sprite.centered = false
+		add_child(sprite)
+		status_label = Label.new()
+		status_label.position = Vector2(16, 23)
+		status_label.add_theme_font_size_override("font_size", 14)
+		status_label.text = "← →  Move       Space / ↑  Jump       Reach the flag"
+		add_child(status_label)
+		draw_frame()
+
+func point(data: Dictionary) -> Vector2:
+	return Vector2(data.x, data.y)
+
+func coords(value: Vector2) -> Dictionary:
+	return {"x": value.x, "y": value.y}
+
+func draw_frame() -> void:
+	frame.render(spec, level, player, elapsed, goal, won)
+	if display_texture:
+		display_texture.update(frame.image)
+
+func _physics_process(delta: float) -> void:
+	if finished:
+		return
+	elapsed += delta
+	step += 1
+	if won or lost:
+		if Input.is_action_just_pressed("ui_accept"):
+			get_tree().reload_current_scene()
+		return
+	level.tick(elapsed)
+	var input: Vector2
+	if qa:
+		input = bot.controls(player, spec.physics, level, goal, elapsed)
+	else:
+		input = Vector2(Input.get_axis("ui_left", "ui_right"), float(Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("ui_up")))
+	player.advance(input.x, input.y != 0, delta)
+	var world_box := Rect2(player.position + player.bounds.position, player.bounds.size)
+	level.collect(world_box)
+	var hazard: bool = level.hazard_contact(player, world_box)
+	var fell := player.position.y > float(spec.level.heightPx)
+	won = not hazard and world_box.has_point(goal)
+	if player.is_on_floor():
+		ceiling_hit = false
+	elif player.is_on_ceiling():
+		ceiling_hit = true
+	if not qa:
+		if won:
+			status_label.text = "Goal reached!       %d points       Space to play again" % level.points
+		elif hazard or fell:
+			lost = true
+			status_label.text = "Try again       %d points       Space to restart" % level.points
+		elif not spec.level.collectibles.is_empty():
+			status_label.text = "%d points       ← →  Move       Space / ↑  Jump" % level.points
+		draw_frame()
+		return
+	if progress_position.distance_to(player.position) > 8:
+		progress_position = player.position
+		stuck = 0
+	else:
+		stuck += delta
+	if elapsed + 0.000001 >= next_sample:
+		sample("")
+		next_sample += 0.1
+	if won:
+		end_qa("")
+		return
+	if player.is_on_floor():
+		miss_image = null
+	elif not bot.launch.is_empty() and not bot.destination.is_empty() and miss_image == null:
+		# Save the first missed landing, while both the runner and the far ledge are visible.
+		if player.velocity.y > 0 and world_box.end.y > float(bot.destination.y) + 5:
+			draw_frame()
+			miss_image = frame.image.duplicate()
+			miss_position = player.position
+	if hazard:
+		end_qa("HAZARD_UNAVOIDABLE")
+	elif fell:
+		var has_jump := not bot.launch.is_empty() and not bot.destination.is_empty()
+		if ceiling_hit:
+			end_qa("CEILING_BLOCK")
+		elif has_jump and not bot.can_jump(bot.launch, bot.destination, spec.physics):
+			end_qa("UNREACHABLE_GAP")
+		else:
+			end_qa("SOFT_LOCK")
+	elif stuck >= 1.5:
+		end_qa("SOFT_LOCK")
+	elif elapsed >= float(spec.qaConfig.maxPlaytestSeconds):
+		end_qa("TIMEOUT")
+
+func sample(cause: String) -> void:
+	telemetry.store_line(JSON.stringify({
+		"timestamp": snappedf(elapsed, 0.0001), "playerPos": coords(player.position),
+		"state": "goal" if won else ("ground" if player.is_on_floor() else "air"),
+		"stuckCounter": roundi(stuck * 60), "deathCause": cause,
+	}))
+
+func end_qa(failure: String) -> void:
+	finished = true
+	sample(failure)
+	telemetry.close()
+	var report := {
+		"passed": won, "attempt": attempt,
+		"telemetrySummary": "%s in %.2f simulated seconds (%d physics steps)." % ["Goal reached" if won else failure, elapsed, step],
+	}
+	if failure != "":
+		report.failureType = failure
+		if failure == "UNREACHABLE_GAP":
+			report.offendingPlatformIds = [bot.launch.id, bot.destination.id]
+		if failure != "UNREACHABLE_GAP" or miss_image == null:
+			draw_frame()
+			miss_image = frame.image
+			miss_position = player.position
+		report.failedAtCoords = coords(miss_position)
+		report.screenshotUrl = "qa_failure_frame.png"
+		if miss_image.save_png("res://qa_failure_frame.png") != OK:
+			abort_run("Could not save failure frame.")
+			return
+	var file := FileAccess.open("res://qa_report.json", FileAccess.WRITE)
+	if file == null:
+		abort_run("Could not write QA report.")
+		return
+	file.store_line(JSON.stringify(report))
+	file.close()
+	get_tree().quit(0)
+
+func abort_run(message: String) -> void:
+	finished = true
+	push_error(message)
+	get_tree().quit(1)

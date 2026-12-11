@@ -7,6 +7,7 @@ import { DataLoader } from "@/components/DataLoader";
 import { StatsCards } from "./components/StatsCards";
 import { ProjectGrid } from "./components/ProjectGrid";
 import { ActivityLog } from "./components/ActivityLog";
+import { FactoryModal, LatestFactoryRun } from "./components/FactoryRun";
 import { NewProjectModal } from "./components/NewProjectModal";
 import { EngineHealthCard } from "@/components/engine-health-card";
 import type { EngineHealth } from "@/components/engine-health-card";
@@ -33,7 +34,7 @@ interface ServerStatus {
 export default function DashboardPage() {
   const { data, loading, error, retry, createProject, createDemoProject, deleteProject } = useDashboard();
   const { currentProject, selectProject } = useProject();
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modal, setModal] = useState<"factory" | "manual" | null>(null);
   const [mcpStatuses, setMcpStatuses] = useState<Record<string, MCPStatus>>({});
   const [engineHealth, setEngineHealth] = useState<EngineHealth[]>([]);
   const [serverStatus, setServerStatus] = useState<ServerStatus | null>(null);
@@ -244,11 +245,12 @@ export default function DashboardPage() {
         <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-0">
           {/* Project Grid */}
           <div className="flex-[2] min-h-0">
+            {currentProject?.workflow === "playable-factory" && <LatestFactoryRun key={currentProject.id} projectId={currentProject.id} />}
             <ProjectGrid
               projects={data.projects}
               currentProject={currentProject}
               onSelectProject={(project) => selectProject(project.id)}
-              onNewProject={() => setIsModalOpen(true)}
+              onNewProject={() => setModal("factory")}
               onDemoProject={launchDemoProject}
               isCreatingDemo={creatingDemo}
               onDeleteProject={deleteProject}
@@ -265,10 +267,17 @@ export default function DashboardPage() {
         </div>
       </DataLoader>
 
-      {/* New Project Modal */}
+      {modal === "factory" && (
+        <FactoryModal
+          createProject={createProject}
+          onClose={() => setModal(null)}
+          onManual={() => setModal("manual")}
+          onComplete={selectProject}
+        />
+      )}
       <NewProjectModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        isOpen={modal === "manual"}
+        onClose={() => setModal(null)}
         onSubmit={createProject}
       />
     </div>

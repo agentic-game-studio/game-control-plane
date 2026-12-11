@@ -40,7 +40,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+export async function apiFetch<T>(path: string, options?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
   // 14-FH10-caller-abort: if the caller passed their own
   // AbortSignal (typical pattern in useEffect cleanup so an
   // unmount cancels the in-flight fetch), combine it with our
@@ -58,7 +58,7 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
   let lastError: unknown = undefined;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const onCallerAbort = () => controller.abort();
     if (callerSignal) {
       if (callerSignal.aborted) {
@@ -113,7 +113,7 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
           await sleep(RETRY_DELAYS_MS[attempt], controller.signal);
           continue;
         }
-        throw new Error(`API request timed out after ${DEFAULT_TIMEOUT_MS}ms (${path})`);
+        throw new Error(`API request timed out after ${timeoutMs}ms (${path})`);
       }
       // Network-level failure (fetch rejected). Retry only safe methods.
       if (err instanceof TypeError && isRetryable && attempt < MAX_RETRIES) {

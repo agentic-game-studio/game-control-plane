@@ -1,0 +1,101 @@
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import * as fs from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { gameSpecSchema, qaFailureReportSchema, type GameSpecIR, type QAFailureReport } from "@game-studio/config";
+import type { FactoryAttempt, FactoryRunResult } from "@game-studio/types";
+import { newId } from "../utils/ids.js";
+
+const template = fileURLToPath(new URL("../../../../templates/platformer_2d/", import.meta.url));
+const exec = promisify(execFile);
+const MAX_REPAIRS = 3;
+
+export function godotExecutable(configured?: string): string {
+  if (configured) return configured;
+  const installed = path.join(homedir(), ".local/bin/godot_bin/Godot");
+  return existsSync(installed) ? installed : "godot";
+}
+
+async function writeJson(file: string, value: unknown) {
+  await fs.writeFile(file, JSON.stringify(value, null, 2) + "\n");
+}
+
+function repairGap(spec: GameSpecIR, report: QAFailureReport): FactoryAttempt["patch"] {
+  if (report.passed || report.failureType !== "UNREACHABLE_GAP" || report.offendingPlatformIds?.length !== 2) return;
+  const [from, to] = report.offendingPlatformIds;
+  const platforms = spec.level.platforms;
+  const index = platforms.findIndex(platform => platform.id === from);
+  const left = platforms[index];
+  const right = platforms[index + 1];
+  if (!left || !right || right.id !== to || left.y !== right.y || left.type !== "solid" || right.type !== "solid") return;
+  const width = Math.floor(right.x - left.x - spec.physics.maxJumpDistancePx * 0.65);
+  if (width <= left.width) return;
+  const before = left.width;
+  left.width = width;
+  return {
+    op: "replace", path: `/level/platforms/${index}/width`, before, value: width,
+    description: `Extended ${from} from ${before} to ${width}px so the player can jump to ${to}.`,
+  };
+}
+
+/** Each invocation gets a fresh project. The editable output and every QA input are retained. */
+export async function compileAndVerify(input: unknown, runsDir: string, binary: string): Promise<FactoryRunResult> {
+  const spec = gameSpecSchema.parse(input);
+  const runId = newId("run");
+  const runDir = path.join(runsDir, runId);
+  await fs.mkdir(runsDir, { recursive: true });
+  await fs.mkdir(runDir);
+  const projectPath = path.join(runDir, "game");
+  await fs.cp(template, projectPath, {
+    recursive: true,
+    filter: source => {
+      const file = path.relative(template, source);
+      return file === "" || file === "assets" || /^assets[/\\]\w+\.png$/.test(file)
+        || /^[\w-]+\.(gd|tscn)$/.test(file) || file === "project.godot" || file === "export_presets.cfg";
+    },
+  });
+  const result: FactoryRunResult = { projectId: spec.projectId, runId, projectPath, passed: false, attempts: [] };
+  const levelFile = path.join(projectPath, "level_spec.json");
+  for (let attempt = 1; attempt <= MAX_REPAIRS + 1; attempt++) {
+    const evidence = path.join(runDir, `attempt-${attempt}`);
+    await fs.mkdir(evidence);
+    await writeJson(levelFile, gameSpecSchema.parse(spec));
+    await fs.copyFile(levelFile, path.join(evidence, "level_spec.json"));
+    const args = ["--headless", "--path", projectPath, "--fixed-fps", "60", "--time-scale", "5",
+      "--", "--qa-mode", `--attempt=${attempt}`];
+    try {
+      const { stdout, stderr } = await exec(binary, args, { timeout: 30_000, killSignal: "SIGKILL" });
+      await fs.writeFile(path.join(evidence, "godot.log"), stdout + stderr);
+    } catch (error) {
+      const err = error as NodeJS.ErrnoException & { stdout?: string; stderr?: string };
+      await fs.writeFile(path.join(evidence, "godot.log"), [err.message, err.stdout, err.stderr].join("\n"));
+      if (err.code === "ENOENT") throw new Error("Godot executable missing. Set GODOT_BIN on the API host.");
+      throw new Error(`Godot failed to complete QA. See ${path.join(evidence, "godot.log")}`);
+    }
+    const reportFile = path.join(projectPath, "qa_report.json");
+    const report = qaFailureReportSchema.parse(JSON.parse(await fs.readFile(reportFile, "utf8")));
+    if (report.attempt !== attempt) throw new Error("Godot returned a report for a different attempt.");
+    await fs.rename(reportFile, path.join(evidence, "qa_report.json"));
+    await fs.rename(path.join(projectPath, "telemetry.jsonl"), path.join(evidence, "telemetry.jsonl"));
+    if (!report.passed) {
+      await fs.rename(path.join(projectPath, "qa_failure_frame.png"), path.join(evidence, "qa_failure_frame.png"));
+      report.screenshotUrl = `attempt-${attempt}/qa_failure_frame.png`;
+    }
+
+    const record: FactoryAttempt = { report };
+    result.attempts.push(record);
+    if (report.passed) {
+      result.passed = true;
+      break;
+    }
+    if (attempt > MAX_REPAIRS) break;
+    record.patch = repairGap(spec, report);
+    if (!record.patch) break;
+    await writeJson(path.join(evidence, "patch.json"), record.patch);
+  }
+  await writeJson(path.join(runDir, "result.json"), result);
+  return result;
+}

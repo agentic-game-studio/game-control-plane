@@ -9,6 +9,7 @@ interface ModalProps {
   children: React.ReactNode;
   onSubmit?: () => void;
   submitLabel?: string;
+  cancelLabel?: string;
   submitDisabled?: boolean;
 }
 
@@ -19,6 +20,7 @@ export function Modal({
   children,
   onSubmit,
   submitLabel = "Submit",
+  cancelLabel = "Cancel",
   submitDisabled = false,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -110,7 +112,7 @@ export function Modal({
             onClick={onClose}
             className="flex-1 border-2 border-black bg-white px-4 py-2 font-[var(--font-label)] text-xs font-bold uppercase hover:bg-surface-container transition-colors"
           >
-            Cancel
+            {cancelLabel}
           </button>
           {onSubmit && (
             <button

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "factory": "tsx src/cli/factory.ts",
     "dev": "tsx --require ./node_modules/dotenv/lib/main.js src/index.ts",
     "start": "tsx src/index.ts",
     "build": "tsc --noEmit",

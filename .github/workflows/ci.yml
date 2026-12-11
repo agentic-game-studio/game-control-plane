@@ -24,6 +24,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm generate
       - run: pnpm --filter '@game-studio/api...' typecheck
+      - name: Install Godot for platformer playtests
+        run: |
+          zip="$RUNNER_TEMP/godot.zip"
+          curl -fsSL --retry 3 -o "$zip" https://github.com/godotengine/godot-builds/releases/download/4.6.2-stable/Godot_v4.6.2-stable_linux.x86_64.zip
+          echo "30e6b6d141f0cd5bebd629ad1d0ef1324e60091bb20662d026b402ba58c59937  $zip" | sha256sum --check
+          unzip -p "$zip" Godot_v4.6.2-stable_linux.x86_64 > "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot"
+          "$RUNNER_TEMP/godot" --headless --version
+          echo "GODOT_BIN=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
       - run: pnpm --filter @game-studio/api test
       - run: pnpm --filter @game-studio/web build
 

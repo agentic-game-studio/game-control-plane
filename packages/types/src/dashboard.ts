@@ -49,6 +49,8 @@ export interface Project {
   progress: number;
   status: ProjectStatus;
   workspacePath: string | null;
+  workflow?: "playable-factory";
+  latestFactoryRunId?: string;
   icon: ProjectIcon;
   webgpu?: boolean;
   createdAt: string;
@@ -60,6 +62,7 @@ export interface CreateProjectRequest {
   description?: string;
   engine?: ProjectEngine;
   workspacePath?: string | null;
+  workflow?: Project["workflow"];
   icon?: ProjectIcon;
   webgpu?: boolean;
 }
