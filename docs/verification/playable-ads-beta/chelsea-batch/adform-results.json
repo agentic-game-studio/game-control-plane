@@ -1,0 +1,412 @@
+[
+  {
+    "variant": "short-hops-two-jumps-1",
+    "zipSha256": "d45f880ce8c0a470176164d3c6549f97d8a156bd2acd3e5bdd6cf0cdd19f3d5e",
+    "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+    "attempts": [
+      {
+        "outcome": "passed",
+        "load": "default",
+        "visibility": [
+          {
+            "event": "mraid",
+            "time": 1796971875516,
+            "exposed": false,
+            "active": false,
+            "hidden": false
+          },
+          {
+            "event": "mraid",
+            "time": 1796971877091,
+            "exposed": true,
+            "active": true,
+            "hidden": false
+          }
+        ],
+        "goal": "Goal reached! 3 points. Tap Restart to play again.",
+        "sdkEvents": [
+          "12-11 13:51:12.256  5125  5125 I Chelsea : activity resumed",
+          "12-11 13:51:12.845  5125  5125 I Chelsea : overlay loaded",
+          "12-11 13:51:12.859  5125  5125 I Chelsea : activity paused",
+          "12-11 13:51:13.092  5125  5125 I Chelsea : overlay shown",
+          "12-11 13:51:27.918  5125  5125 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F",
+          "12-11 13:51:27.960  5125  5125 I Chelsea : SDK onAdClick",
+          "12-11 13:51:27.960  5125  5125 I Chelsea : SDK onAdLeftApplication"
+        ],
+        "chromeUrl": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+        "chromeTitle": "Studio OS Platformer",
+        "foregroundActivity": "topResumedActivity=ActivityRecord{c0965de u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity t9}"
+      }
+    ]
+  },
+  {
+    "variant": "short-hops-three-jumps-1",
+    "zipSha256": "12359c7683a344693281dfa7cff9d144e1f95b2e0e442d7cce269d0089cdbc5c",
+    "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+    "attempts": [
+      {
+        "outcome": "passed",
+        "load": "default",
+        "visibility": [
+          {
+            "event": "mraid",
+            "time": 1796971894965,
+            "exposed": false,
+            "active": false,
+            "hidden": false
+          },
+          {
+            "event": "mraid",
+            "time": 1796971896594,
+            "exposed": true,
+            "active": true,
+            "hidden": false
+          }
+        ],
+        "goal": "Goal reached! 4 points. Tap Restart to play again.",
+        "sdkEvents": [
+          "12-11 13:51:32.157  5577  5577 I Chelsea : activity resumed",
+          "12-11 13:51:32.503  5577  5577 I Chelsea : overlay loaded",
+          "12-11 13:51:32.510  5577  5577 I Chelsea : activity paused",
+          "12-11 13:51:32.745  5577  5577 I Chelsea : overlay shown",
+          "12-11 13:51:50.279  5577  5577 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F",
+          "12-11 13:51:50.314  5577  5577 I Chelsea : SDK onAdClick",
+          "12-11 13:51:50.314  5577  5577 I Chelsea : SDK onAdLeftApplication"
+        ],
+        "chromeUrl": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+        "chromeTitle": "Studio OS Platformer",
+        "foregroundActivity": "topResumedActivity=ActivityRecord{9181bff u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity t11}"
+      }
+    ]
+  },
+  {
+    "variant": "long-opener-two-jumps-1",
+    "zipSha256": "5d5be31e1e505d11ebb39e46acc1b80f0c0108d3a8023a8e9684fad875999c03",
+    "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+    "attempts": [
+      {
+        "outcome": "passed",
+        "load": "default",
+        "visibility": [
+          {
+            "event": "mraid",
+            "time": 1796971917880,
+            "exposed": false,
+            "active": false,
+            "hidden": false
+          },
+          {
+            "event": "mraid",
+            "time": 1796971919505,
+            "exposed": true,
+            "active": true,
+            "hidden": false
+          }
+        ],
+        "goal": "Goal reached! 3 points. Tap Restart to play again.",
+        "sdkEvents": [
+          "12-11 13:51:54.974  6071  6071 I Chelsea : activity resumed",
+          "12-11 13:51:55.302  6071  6071 I Chelsea : overlay loaded",
+          "12-11 13:51:55.314  6071  6071 I Chelsea : activity paused",
+          "12-11 13:51:55.570  6071  6071 I Chelsea : overlay shown",
+          "12-11 13:52:11.971  6071  6071 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F",
+          "12-11 13:52:12.009  6071  6071 I Chelsea : SDK onAdClick",
+          "12-11 13:52:12.009  6071  6071 I Chelsea : SDK onAdLeftApplication"
+        ],
+        "chromeUrl": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+        "chromeTitle": "Studio OS Platformer",
+        "foregroundActivity": "topResumedActivity=ActivityRecord{bf76f49 u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity t13}"
+      }
+    ]
+  },
+  {
+    "variant": "long-opener-three-jumps-1",
+    "zipSha256": "52741a31cef38ae33625ff8c033c6756f47b6976dbb1098aafe9522b23d05351",
+    "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+    "attempts": [
+      {
+        "outcome": "passed",
+        "load": "default",
+        "visibility": [
+          {
+            "event": "mraid",
+            "time": 1796971939979,
+            "exposed": false,
+            "active": false,
+            "hidden": false
+          },
+          {
+            "event": "mraid",
+            "time": 1796971941563,
+            "exposed": true,
+            "active": true,
+            "hidden": false
+          }
+        ],
+        "goal": "Goal reached! 4 points. Tap Restart to play again.",
+        "sdkEvents": [
+          "12-11 13:52:16.372  6843  6843 I Chelsea : activity resumed",
+          "12-11 13:52:16.731  6843  6843 I Chelsea : overlay loaded",
+          "12-11 13:52:16.743  6843  6843 I Chelsea : activity paused",
+          "12-11 13:52:17.029  6843  6843 I Chelsea : overlay shown",
+          "12-11 13:52:36.924  6843  6843 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F",
+          "12-11 13:52:36.971  6843  6843 I Chelsea : SDK onAdClick",
+          "12-11 13:52:36.971  6843  6843 I Chelsea : SDK onAdLeftApplication"
+        ],
+        "chromeUrl": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+        "chromeTitle": "Studio OS Platformer",
+        "foregroundActivity": "topResumedActivity=ActivityRecord{bc0dc2a u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity t15}"
+      }
+    ]
+  },
+  {
+    "variant": "long-finish-two-jumps-1",
+    "zipSha256": "a9e266eca190f04bd59b86f60c3d9d7b997e0868f5e75499c9f4c8b7930c65bc",
+    "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+    "attempts": [
+      {
+        "outcome": "passed",
+        "load": "default",
+        "visibility": [
+          {
+            "event": "mraid",
+            "time": 1796971966579,
+            "exposed": false,
+            "active": false,
+            "hidden": false
+          },
+          {
+            "event": "mraid",
+            "time": 1796971968122,
+            "exposed": true,
+            "active": true,
+            "hidden": false
+          }
+        ],
+        "goal": "Goal reached! 3 points. Tap Restart to play again.",
+        "sdkEvents": [
+          "12-11 13:52:42.737  7511  7511 I Chelsea : activity resumed",
+          "12-11 13:52:43.179  7511  7511 I Chelsea : overlay loaded",
+          "12-11 13:52:43.203  7511  7511 I Chelsea : activity paused",
+          "12-11 13:52:43.807  7511  7511 I Chelsea : overlay shown",
+          "12-11 13:53:03.417  7511  7511 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F",
+          "12-11 13:53:03.484  7511  7511 I Chelsea : SDK onAdClick",
+          "12-11 13:53:03.485  7511  7511 I Chelsea : SDK onAdLeftApplication"
+        ],
+        "chromeUrl": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+        "chromeTitle": "Studio OS Platformer",
+        "foregroundActivity": "topResumedActivity=ActivityRecord{8dcc73a u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity t17}"
+      }
+    ]
+  },
+  {
+    "variant": "long-finish-three-jumps-1",
+    "zipSha256": "72a33adddd1bf13f62df5c2c482e935ce2ad635e55da94d878cde5bb4dee6d40",
+    "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+    "attempts": [
+      {
+        "outcome": "passed",
+        "load": "default",
+        "visibility": [
+          {
+            "event": "mraid",
+            "time": 1796971994692,
+            "exposed": false,
+            "active": false,
+            "hidden": false
+          },
+          {
+            "event": "mraid",
+            "time": 1796971996317,
+            "exposed": true,
+            "active": true,
+            "hidden": false
+          }
+        ],
+        "goal": "Goal reached! 4 points. Tap Restart to play again.",
+        "sdkEvents": [
+          "12-11 13:53:09.204  7922  7922 I Chelsea : activity resumed",
+          "12-11 13:53:10.006  7922  7922 I Chelsea : overlay loaded",
+          "12-11 13:53:10.080  7922  7922 I Chelsea : activity paused",
+          "12-11 13:53:10.562  7922  7922 I Chelsea : overlay shown",
+          "12-11 13:53:37.327  7922  7922 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F",
+          "12-11 13:53:37.600  7922  7922 I Chelsea : SDK onAdClick",
+          "12-11 13:53:37.600  7922  7922 I Chelsea : SDK onAdLeftApplication"
+        ],
+        "chromeUrl": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+        "chromeTitle": "Studio OS Platformer",
+        "foregroundActivity": "topResumedActivity=ActivityRecord{135d4ba u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity t19}"
+      }
+    ]
+  },
+  {
+    "variant": "even-strides-two-jumps-1",
+    "zipSha256": "0862fd5cb6a51a59ea56258ed7b07801604bed3067f3c7227b9c5041028e74cb",
+    "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+    "attempts": [
+      {
+        "outcome": "failed",
+        "observation": "The touch driver lost track of the platform approaching the second jump.",
+        "error": "Could not find floor under the player"
+      },
+      {
+        "outcome": "passed",
+        "load": "default",
+        "visibility": [
+          {
+            "event": "mraid",
+            "time": 1796972176711,
+            "exposed": false,
+            "active": false,
+            "hidden": false
+          },
+          {
+            "event": "mraid",
+            "time": 1796972178330,
+            "exposed": true,
+            "active": true,
+            "hidden": false
+          }
+        ],
+        "goal": "Goal reached! 3 points. Tap Restart to play again.",
+        "sdkEvents": [
+          "12-11 13:56:13.518 10653 10653 I Chelsea : activity resumed",
+          "12-11 13:56:13.843 10653 10653 I Chelsea : overlay loaded",
+          "12-11 13:56:13.876 10653 10653 I Chelsea : activity paused",
+          "12-11 13:56:14.235 10653 10653 I Chelsea : overlay shown",
+          "12-11 13:56:31.778 10653 10653 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F",
+          "12-11 13:56:31.816 10653 10653 I Chelsea : SDK onAdClick",
+          "12-11 13:56:31.817 10653 10653 I Chelsea : SDK onAdLeftApplication"
+        ],
+        "chromeUrl": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+        "chromeTitle": "Studio OS Platformer",
+        "foregroundActivity": "topResumedActivity=ActivityRecord{76fc15d u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity t27}"
+      }
+    ]
+  },
+  {
+    "variant": "even-strides-three-jumps-1",
+    "zipSha256": "a91806086fd87a0e3bcc596865617b31cfee4d0e81974fa99b195f71e5f4e41b",
+    "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+    "attempts": [
+      {
+        "outcome": "passed",
+        "load": "default",
+        "visibility": [
+          {
+            "event": "mraid",
+            "time": 1796972063794,
+            "exposed": false,
+            "active": false,
+            "hidden": false
+          },
+          {
+            "event": "mraid",
+            "time": 1796972065679,
+            "exposed": true,
+            "active": true,
+            "hidden": false
+          }
+        ],
+        "goal": "Goal reached! 4 points. Tap Restart to play again.",
+        "sdkEvents": [
+          "12-11 13:54:17.970  9346  9346 I Chelsea : activity resumed",
+          "12-11 13:54:19.171  9346  9346 I Chelsea : overlay loaded",
+          "12-11 13:54:19.196  9346  9346 I Chelsea : activity paused",
+          "12-11 13:54:19.589  9346  9346 I Chelsea : overlay shown",
+          "12-11 13:54:46.498  9346  9346 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F",
+          "12-11 13:54:46.584  9346  9346 I Chelsea : SDK onAdClick",
+          "12-11 13:54:46.584  9346  9346 I Chelsea : SDK onAdLeftApplication"
+        ],
+        "chromeUrl": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+        "chromeTitle": "Studio OS Platformer",
+        "foregroundActivity": "topResumedActivity=ActivityRecord{c1f6601 u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity t22}"
+      }
+    ]
+  },
+  {
+    "variant": "wide-crossing-two-jumps-1",
+    "zipSha256": "3a981b8d79b8052b103bf69fa2ed746b92bae1d2a07d3e64c4a935f1c707beb0",
+    "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+    "attempts": [
+      {
+        "outcome": "failed",
+        "observation": "The move control did not appear within 45 seconds. The cause remains undetermined.",
+        "error": "Timeout 45000ms exceeded"
+      },
+      {
+        "outcome": "passed",
+        "load": "default",
+        "visibility": [
+          {
+            "event": "mraid",
+            "time": 1796972199387,
+            "exposed": false,
+            "active": false,
+            "hidden": false
+          },
+          {
+            "event": "mraid",
+            "time": 1796972201072,
+            "exposed": true,
+            "active": true,
+            "hidden": false
+          }
+        ],
+        "goal": "Goal reached! 3 points. Tap Restart to play again.",
+        "sdkEvents": [
+          "12-11 13:56:35.911 11041 11041 I Chelsea : activity resumed",
+          "12-11 13:56:36.279 11041 11041 I Chelsea : overlay loaded",
+          "12-11 13:56:36.292 11041 11041 I Chelsea : activity paused",
+          "12-11 13:56:36.612 11041 11041 I Chelsea : overlay shown",
+          "12-11 13:56:55.389 11041 11041 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F",
+          "12-11 13:56:55.431 11041 11041 I Chelsea : SDK onAdClick",
+          "12-11 13:56:55.431 11041 11041 I Chelsea : SDK onAdLeftApplication"
+        ],
+        "chromeUrl": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+        "chromeTitle": "Studio OS Platformer",
+        "foregroundActivity": "topResumedActivity=ActivityRecord{d857ee8 u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity t29}"
+      }
+    ]
+  },
+  {
+    "variant": "wide-crossing-three-jumps-1",
+    "zipSha256": "736463dd3da04b295951de8054d7a2cf56a246f99e6ec0cee4fb76fb1de60c10",
+    "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+    "attempts": [
+      {
+        "outcome": "passed",
+        "load": "default",
+        "visibility": [
+          {
+            "event": "mraid",
+            "time": 1796972144114,
+            "exposed": false,
+            "active": false,
+            "hidden": false
+          },
+          {
+            "event": "mraid",
+            "time": 1796972145695,
+            "exposed": true,
+            "active": true,
+            "hidden": false
+          }
+        ],
+        "goal": "Goal reached! 4 points. Tap Restart to play again.",
+        "sdkEvents": [
+          "12-11 13:55:40.876 10213 10213 I Chelsea : activity resumed",
+          "12-11 13:55:41.228 10213 10213 I Chelsea : overlay loaded",
+          "12-11 13:55:41.245 10213 10213 I Chelsea : activity paused",
+          "12-11 13:55:41.554 10213 10213 I Chelsea : overlay shown",
+          "12-11 13:56:03.072 10213 10213 D AdformSDK: Command uri: mraid://open?url=https%3A%2F%2Ffb7e69fc.studio-os-playable-factory.pages.dev%2F",
+          "12-11 13:56:03.119 10213 10213 I Chelsea : SDK onAdClick",
+          "12-11 13:56:03.119 10213 10213 I Chelsea : SDK onAdLeftApplication"
+        ],
+        "chromeUrl": "https://fb7e69fc.studio-os-playable-factory.pages.dev/",
+        "chromeTitle": "Studio OS Platformer",
+        "foregroundActivity": "topResumedActivity=ActivityRecord{11327c0 u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity t25}"
+      }
+    ]
+  }
+]
