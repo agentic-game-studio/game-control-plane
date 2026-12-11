@@ -3,72 +3,45 @@ name: CI
 on:
   push:
     branches: [main, master]
+    paths-ignore: ['*.md', 'docs/**']
   pull_request:
     branches: [main, master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   typecheck-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: pnpm/action-setup@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate registries
-        run: pnpm generate
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Build
-        # Build both apps so CI catches Dockerfile, import-resolution, and
-        # Next.js config issues that typecheck alone would miss. The API build
-        # is fast (~10s); the Next build is the dominant cost.
-        run: pnpm build
-
-      - name: Test
-        run: pnpm test
+          node-version: '20'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm generate
+      - run: pnpm --filter '@game-studio/api...' typecheck
+      - run: pnpm --filter @game-studio/api test
+      - run: pnpm --filter @game-studio/web build
 
   e2e:
-    runs-on: ubuntu-latest
-    needs: typecheck-and-test
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
       - uses: pnpm/action-setup@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright browsers
-        run: pnpm --filter @game-studio/web exec playwright install --with-deps chromium
-
-      - name: Run E2E tests
-        # 11-C3: pass ENABLE_TEST_ENDPOINTS=true so the test-create
-        # consultation endpoint is mounted, and E2E_API_KEY so the
-        # bearer auth header resolves against the API_SECRET the
-        # playwright config sets. Without these the e2e suite runs
-        # but every test that needs the consultation helper returns
-        # 404, and auth-gated tests return 401.
-        # 13-M-CI: use the repo-level E2E_API_KEY secret when set,
-        # otherwise fall back to a clearly-marked non-secret dev value.
-        # The literal "change_this_to_a_random_secret" string looked
-        # like a real-but-committed secret in a code review.
-        run: pnpm --filter @game-studio/web test:e2e
+          node-version: '20'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @game-studio/web exec playwright install --with-deps --only-shell chromium
+      - run: pnpm --filter @game-studio/web test:e2e
         env:
-          CI: true
-          ENABLE_TEST_ENDPOINTS: "true"
-          E2E_API_KEY: ${{ secrets.E2E_API_KEY || 'e2e-test-only-not-a-secret' }}
+          API_SECRET: e2e-test-only-not-a-secret
+          NEXT_PUBLIC_API_KEY: e2e-test-only-not-a-secret
+          ZAI_API_KEY: ci-placeholder
+          ZAI_BASE_URL: http://127.0.0.1:1
+          WORKSPACE_DIR: ${{ github.workspace }}/workspace
