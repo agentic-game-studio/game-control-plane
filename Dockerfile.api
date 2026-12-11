@@ -12,7 +12,7 @@ WORKDIR /app
 ENV NODE_ENV=development \
     CI=true
 
-RUN npm install -g pnpm@10.33.0
+RUN npm install -g pnpm@10.34.10
 
 # Copy the monorepo manifest + lockfile first so dependency installation is
 # cached when only source code changes.
@@ -45,7 +45,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-RUN npm install -g pnpm@10.33.0 \
+RUN npm install -g pnpm@10.34.10 \
     && apt-get update \
     && apt-get install -y --no-install-recommends wget ca-certificates gosu \
     && rm -rf /var/lib/apt/lists/* \

@@ -7,7 +7,7 @@
 FROM node:24.24.0-bookworm-slim AS deps
 WORKDIR /app
 
-RUN npm install -g pnpm@10.33.0
+RUN npm install -g pnpm@10.34.10
 
 # Copy lockfile + workspace manifest first for the best layer cache
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
@@ -58,7 +58,7 @@ COPY --from=build --chown=node:node /app/package.json /app/pnpm-lock.yaml /app/p
 
 # Re-install in production mode (drops devDeps) using the cached store.
 # Also install wget for the HEALTHCHECK below (not present in slim image).
-RUN npm install -g pnpm@10.33.0 \
+RUN npm install -g pnpm@10.34.10 \
     && apt-get update \
     && apt-get install -y --no-install-recommends wget ca-certificates \
     && rm -rf /var/lib/apt/lists/* \

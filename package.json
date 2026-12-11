@@ -2,7 +2,7 @@
   "name": "game-control-plane",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@10.33.0",
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
     "build": "turbo build",
     "dev": "turbo dev",
@@ -19,12 +19,12 @@
     "generate": "pnpm generate:agents && pnpm generate:skills"
   },
   "devDependencies": {
-    "@playwright/test": "^1.59.1",
-    "@types/node": "^24.0.0",
-    "dotenv": "^16.4.7",
-    "playwright": "^1.60.0",
-    "turbo": "^2.9.18",
-    "typescript": "^5.8.2"
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
+    "dotenv": "^16.6.1",
+    "playwright": "^1.66.0",
+    "turbo": "^2.11.14",
+    "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=24.0.0",
@@ -32,12 +32,12 @@
   },
   "pnpm": {
     "overrides": {
-      "vitest": "^3.2.6",
-      "vite": "^6.4.3",
-      "postcss": "^8.5.15",
-      "qs": "^6.15.2",
-      "tar": "^7.5.16",
-      "esbuild": "^0.28.1"
+      "vitest": "^3.2.7",
+      "vite": "^6.4.6",
+      "postcss": "^8.5.34",
+      "qs": "^6.17.2",
+      "tar": "^7.5.24",
+      "esbuild": "^0.28.2"
     }
   }
 }
