@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Playable platformer</title>
-  <script src="mraid.js"></script>
   <style>
     html, body, canvas { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #172936; }
     #message, #offer { position: absolute; color: white; font: 600 16px system-ui; }
@@ -21,7 +20,7 @@
   <script>
     const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
     const destination = __CLICK_URL__;
-    const host = window.mraid;
+    let host;
     const offer = document.getElementById("offer");
     const message = document.getElementById("message");
     let exposed = false;
@@ -74,9 +73,28 @@
     offer.addEventListener("click", event => {
       if (event.isTrusted && loaded && ad.visible) host.open(destination);
     });
-    if (!host) message.textContent = "Open this playable in an MRAID ad host.";
-    else if (host.getState() === "loading") host.addEventListener("ready", initialize);
-    else initialize();
+    function connectBridge() {
+      host = window.mraid;
+      if (typeof host?.getState !== "function" || typeof host.addEventListener !== "function") {
+        message.textContent = "Open this playable in an MRAID ad host.";
+      } else if (host.getState() === "loading") {
+        host.addEventListener("ready", initialize);
+      } else {
+        initialize();
+      }
+    }
+
+    // Adform prepends its own script. A second parser-discovered request can
+    // consume the SDK's one bridge response before its injected script does.
+    if (typeof window.mraid?.getState === "function") {
+      connectBridge();
+    } else {
+      const bridgeScript = document.createElement("script");
+      bridgeScript.onload = connectBridge;
+      bridgeScript.onerror = connectBridge;
+      bridgeScript.src = "mraid.js";
+      document.head.appendChild(bridgeScript);
+    }
   </script>
 </body>
 </html>

@@ -159,7 +159,15 @@ async function prepareWebAssets(output: string, format: WebExportFormat) {
   }
   const loaderPath = path.join(output, "index.js");
   const loader = await fs.readFile(loaderPath, "utf8");
-  const corrected = fixWebViewRuntimeDetection(loader);
+  let corrected = fixWebViewRuntimeDetection(loader);
+  if (format === "mraid") {
+    // Adform serves the creative from file://, where WebView exposes the
+    // service worker API but rejects Godot's PWA registration lookup.
+    corrected = corrected.replace(
+      /(function _godot_js_pwa_cb\([^)]*\)\s*\{\s*if\s*\()(["']serviceWorker["']\s*in\s*navigator)/,
+      '$1location.protocol !== "file:" && $2',
+    );
+  }
   if (corrected !== loader) await fs.writeFile(loaderPath, corrected);
   if (format !== "pages") return;
   await fs.writeFile(wasmPath + ".gz", await compress(wasm, { level: 9 }));

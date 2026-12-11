@@ -3,6 +3,7 @@ import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { gunzipSync } from "node:zlib";
 import { createPlatformerSpec } from "@game-studio/config";
 import { afterEach, expect, it } from "vitest";
@@ -143,7 +144,21 @@ it.skipIf(!hasGodot || !process.env.GODOT_WEB_TEMPLATE)("packages the host bridg
   const files = unzipSync(archive);
   expect(files["mraid.js"]).toBeUndefined();
   const html = Buffer.from(files["index.html"]).toString();
-  expect(html).toContain('<script src="mraid.js"></script>');
+  expect(html).toContain('"mraid.js"');
+  // Exercise the exported Godot callback under the file origin used by Adform.
+  const loader = Buffer.from(files["index.js"]).toString();
+  const callback = loader.match(/function _godot_js_pwa_cb\([^]*?(?=function _godot_js_pwa_update)/)?.[0];
+  expect(callback).toBeDefined();
+  let requests = 0;
+  const context = {
+    navigator: { serviceWorker: { getRegistration() { requests++; return Promise.resolve(); } } },
+    location: { protocol: "file:" }, GodotRuntime: { get_func() {} }, GodotPWA: { updateState() {} },
+  };
+  runInNewContext(callback + ";_godot_js_pwa_cb(1)", context);
+  expect(requests).toBe(0);
+  context.location.protocol = "https:";
+  runInNewContext(callback + ";_godot_js_pwa_cb(1)", context);
+  expect(requests).toBe(1);
   expect(html).toContain(JSON.stringify(destination));
   expect(html).toContain("GODOT_THREADS_ENABLED = false");
   expect(files["index.pck"].length).toBeGreaterThan(0);
@@ -162,4 +177,31 @@ it("applies the Safari minimum only to Safari and leaves the Chromium minimum in
   expect(check("Version/14.1 Mobile Safari/605.1")).toBe("old Safari");
   expect(check("Version/17.0 Mobile Safari/605.1")).toBe("supported");
   expect(fixWebViewRuntimeDetection(fixed)).toBe(fixed);
+});
+
+it("loads the MRAID bridge once across injected and script-served hosts", async () => {
+  const html = await fs.readFile(path.join(template, "mraid.html"), "utf8");
+  expect(html).not.toMatch(/<script\s+src=["']mraid\.js/i);
+  const script = html.match(/<script>([^]*?)<\/script>/)![1];
+  for (const injected of [true, false]) {
+    const registrations: string[] = [];
+    const bridge = {
+      getState: () => "loading", getVersion: () => "2.0",
+      addEventListener(event: string) { registrations.push(event); },
+    };
+    const window = { mraid: injected ? bridge : {} };
+    const requests: string[] = [];
+    const document = {
+      getElementById: () => ({ addEventListener() {} }),
+      createElement: () => ({}),
+      head: { appendChild(tag: { src: string; onload(): void }) {
+        requests.push(tag.src);
+        window.mraid = bridge;
+        tag.onload();
+      } },
+    };
+    runInNewContext(script, { window, document, __CLICK_URL__: "", $GODOT_THREADS_ENABLED: false });
+    expect(requests).toEqual(injected ? [] : ["mraid.js"]);
+    expect(registrations).toEqual(["ready"]);
+  }
 });

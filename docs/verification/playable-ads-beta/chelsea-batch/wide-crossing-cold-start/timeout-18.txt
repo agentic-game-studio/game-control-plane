@@ -1,0 +1,7 @@
+12-11 14:04:37.208 10461 10510 D AdformSDK: 103887437 > shouldInterceptRequest:http://android_cache_lib/mraid.js?rnd=1352927902
+12-11 14:04:37.208 10461 10512 D AdformSDK: 103887437 > shouldInterceptRequest:http://127.0.0.1:19627/mraid.js
+12-11 14:04:37.737 10461 10461 D AdformSDK: webview console message: Uncaught TypeError: host.getState is not a function
+12-11 14:04:38.101 10461 10461 D AdformSDK: webview console message: Uncaught TypeError: Cannot read properties of undefined (reading 'fireChangeEvent')
+127.0.0.1 - - [11/Dec/2026 14:04:36] code 404, message File not found
+127.0.0.1 - - [11/Dec/2026 14:04:36] "GET /mraid.js HTTP/1.1" 404 -
+127.0.0.1 - - [11/Dec/2026 14:04:36] "GET /index.js HTTP/1.1" 200 -

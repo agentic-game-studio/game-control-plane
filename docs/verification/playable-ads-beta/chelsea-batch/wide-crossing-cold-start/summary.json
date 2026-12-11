@@ -1,0 +1,41 @@
+{
+  "userAgent": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
+  "originalZipSha256": "3a981b8d79b8052b103bf69fa2ed746b92bae1d2a07d3e64c4a935f1c707beb0",
+  "fixedZipSha256": "a3de01d662f31d41614b34d86f521ac928b607d94f0d7b8b147e974f776283f2",
+  "fixedZipBytes": 4897821,
+  "phases": {
+    "baseline": {
+      "passed": 15,
+      "timeouts": [],
+      "excludedObserverErrors": [
+        3,
+        7,
+        8,
+        9,
+        12
+      ],
+      "minSeconds": 3.22,
+      "medianSeconds": 3.86,
+      "maxSeconds": 5.4
+    },
+    "repeated": {
+      "passed": 33,
+      "timeouts": [
+        18,
+        22
+      ],
+      "excludedObserverErrors": [],
+      "minSeconds": 2.97,
+      "medianSeconds": 3.71,
+      "maxSeconds": 4.88
+    },
+    "fixed": {
+      "passed": 60,
+      "timeouts": [],
+      "excludedObserverErrors": [],
+      "minSeconds": 3.15,
+      "medianSeconds": 3.575,
+      "maxSeconds": 5.1
+    }
+  }
+}

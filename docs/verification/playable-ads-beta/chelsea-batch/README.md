@@ -33,7 +33,7 @@ The SDK reported that the overlay loaded and appeared. Pressing Home made MRAID 
 | `long-finish-three-jumps-1` | All five passed | — |
 | `even-strides-two-jumps-1` | Failed. The touch driver lost track of the platform approaching the second jump. | All five passed |
 | `even-strides-three-jumps-1` | All five passed | — |
-| `wide-crossing-two-jumps-1` | Failed. The move control did not appear within 45 seconds. The cause remains undetermined. | All five passed |
+| `wide-crossing-two-jumps-1` | Failed. The move control did not appear within 45 seconds. See the [cold-start investigation and 60 retests](wide-crossing-cold-start/README.md). | All five passed |
 | `wide-crossing-three-jumps-1` | All five passed | — |
 
 Eight passed on the first attempt. Both retries used a fresh launch of the same ZIP. The saved records include the ZIP hashes, MRAID transitions, goal messages, SDK callbacks, and Chrome destinations. [Adform results by attempt](adform-results.json)
