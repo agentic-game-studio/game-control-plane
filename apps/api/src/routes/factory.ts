@@ -7,13 +7,20 @@ import type { DashboardData, FactoryRunResult } from "@game-studio/types";
 import { loadConfig } from "../config.js";
 import { broadcastEvent, readData, updateData } from "../services/data-store.js";
 import { compileAndVerify, godotExecutable } from "../services/factory.js";
+import { characterImageSchema, characterPromptSchema, CharacterProviderError, generateFactoryCharacter } from "../services/factory-character.js";
+import { PhotoSegmentationError } from "../services/factory-photo.js";
+import { InvalidSpriteError } from "../services/factory-sprites.js";
 import { ProjectNotFoundError } from "../utils/errors.js";
 import { resolveProjectWorkspace } from "../utils/workspace.js";
 
 const projectId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/);
 const requestSchema = z.object({
   projectId, theme: platformerThemeSchema.default("space"), injectDemoBug: z.boolean().default(false),
-}).strict();
+  characterImage: characterImageSchema.optional(),
+  characterPrompt: characterPromptSchema.optional(),
+}).strict().refine(body => !(body.characterImage && body.characterPrompt), {
+  message: "Choose a character image or a prompt.",
+});
 
 export const factoryRouter: Router = Router();
 
@@ -41,7 +48,7 @@ factoryRouter.post("/runs", async (req, res, next) => {
     res.status(400).json({ success: false, error: parsed.error.issues[0].message });
     return;
   }
-  const { projectId: id, theme, injectDemoBug } = parsed.data;
+  const { projectId: id, theme, injectDemoBug, characterImage, characterPrompt } = parsed.data;
   try {
     const { projects } = await readData<DashboardData>("dashboard.json");
     const project = projects.find(entry => entry.id === id);
@@ -53,9 +60,11 @@ factoryRouter.post("/runs", async (req, res, next) => {
       res.status(409).json({ success: false, error: "Create a Playable Factory project to run the compiler." });
       return;
     }
+    const source = characterPrompt ? await generateFactoryCharacter(characterPrompt, theme)
+      : characterImage ? Buffer.from(characterImage, "base64") : undefined;
     const output = await factoryRunsDirectory(id);
     const result = await compileAndVerify(createPlatformerSpec(id, injectDemoBug, theme), output,
-      godotExecutable(loadConfig().GODOT_BIN));
+      godotExecutable(loadConfig().GODOT_BIN), source);
     const dashboard = await updateData<DashboardData>("dashboard.json", data => {
       const current = data.projects.find(entry => entry.id === id);
       if (!current) throw new ProjectNotFoundError(id);
@@ -67,7 +76,13 @@ factoryRouter.post("/runs", async (req, res, next) => {
     broadcastEvent({ type: "project:updated", project: dashboard.projects.find(entry => entry.id === id)! });
     res.status(201).json({ success: true, data: result });
   } catch (error) {
-    if (error instanceof ProjectNotFoundError) {
+    if (error instanceof InvalidSpriteError) {
+      res.status(characterPrompt ? 502 : 400).json({ success: false, error: error.message });
+    } else if (error instanceof PhotoSegmentationError) {
+      res.status(503).json({ success: false, error: error.message });
+    } else if (error instanceof CharacterProviderError) {
+      res.status(error.status).json({ success: false, error: error.message });
+    } else if (error instanceof ProjectNotFoundError) {
       res.status(404).json({ success: false, error: "Project not found" });
     } else if (error instanceof Error && error.message.startsWith("Godot executable missing.")) {
       res.status(503).json({ success: false, error: error.message });

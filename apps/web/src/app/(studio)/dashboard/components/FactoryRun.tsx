@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreateProjectRequest, FactoryRunResult, Project } from "@game-studio/types";
 import { Modal } from "@/components/Modal";
+import { prepareCharacterImage } from "@/lib/factory-character";
 import { apiFetch } from "@/lib/api";
 
 function RunEvidence({ result }: { result: FactoryRunResult }) {
@@ -58,6 +59,9 @@ const fieldClass = "mt-1 w-full border-2 border-black bg-[#faf8ff] p-2 text-sm";
 export function FactoryModal({ createProject, onClose, onManual, onComplete }: FactoryModalProps) {
   const [name, setName] = useState("");
   const [theme, setTheme] = useState("cyberpunk");
+  const [characterMode, setCharacterMode] = useState("default");
+  const [characterFile, setCharacterFile] = useState<File | null>(null);
+  const [characterPrompt, setCharacterPrompt] = useState("");
   const [injectDemoBug, setInjectDemoBug] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -67,12 +71,21 @@ export function FactoryModal({ createProject, onClose, onManual, onComplete }: F
   const close = useCallback(() => {
     if (!inFlight.current) onClose();
   }, [onClose]);
+  const ready = name.trim() && (characterMode === "default"
+    || (characterMode === "upload" && characterFile !== null)
+    || (characterMode === "prompt" && characterPrompt.trim()));
   async function run() {
-    if (inFlight.current || !name.trim()) return;
+    if (inFlight.current || !ready) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
     try {
+      const characterInput: { characterImage?: string; characterPrompt?: string } = {};
+      if (characterMode === "upload" && characterFile) {
+        characterInput.characterImage = await prepareCharacterImage(characterFile);
+      } else if (characterMode === "prompt") {
+        characterInput.characterPrompt = characterPrompt.trim();
+      }
       const project = projectRef.current ?? await createProject({
         name: name.trim(), engine: "godot", icon: "sports_esports",
         workflow: "playable-factory", workspacePath: null,
@@ -80,7 +93,7 @@ export function FactoryModal({ createProject, onClose, onManual, onComplete }: F
       projectRef.current = project;
       const runResult = await apiFetch<FactoryRunResult>("/api/factory/runs", {
         method: "POST",
-        body: JSON.stringify({ projectId: project.id, theme, injectDemoBug }),
+        body: JSON.stringify({ projectId: project.id, theme, injectDemoBug, ...characterInput }),
       }, 180_000);
       setResult(runResult);
       onComplete(project.id);
@@ -94,7 +107,7 @@ export function FactoryModal({ createProject, onClose, onManual, onComplete }: F
   return (
     <Modal isOpen onClose={close} title="Playable Factory"
       onSubmit={result ? undefined : run} submitLabel={busy ? "Building and testing…" : "Build and verify"}
-      submitDisabled={busy || !name.trim()} cancelLabel={result ? "Done" : "Cancel"}>
+      submitDisabled={busy || !ready} cancelLabel={result ? "Done" : "Cancel"}>
       {result ? <RunEvidence result={result} /> : (
         <div className="flex flex-col gap-4">
           <p>Build a 2D Godot platformer and test it in a headless playthrough.</p>
@@ -103,10 +116,36 @@ export function FactoryModal({ createProject, onClose, onManual, onComplete }: F
               onChange={(event) => setName(event.target.value)} placeholder="Enter project name..." />
           </label>
           <label className="font-bold">Theme
-            <select className={fieldClass} value={theme} disabled={busy} onChange={(event) => setTheme(event.target.value)}>
+            <select aria-label="Theme" className={fieldClass} value={theme} disabled={busy} onChange={(event) => setTheme(event.target.value)}>
               {Object.entries(THEMES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
+          <label className="font-bold">Player character
+            <select aria-label="Player character" className={fieldClass} value={characterMode} disabled={busy} onChange={(event) => {
+              setCharacterMode(event.target.value);
+              setCharacterFile(null);
+              setError("");
+            }}>
+              <option value="default">Use the preset character</option>
+              <option value="upload">Upload an image</option>
+              <option value="prompt">Generate from a description</option>
+            </select>
+          </label>
+          {characterMode === "upload" && (
+            <label className="text-sm">Character image (PNG or JPEG)
+              <input className={fieldClass} type="file" accept="image/png,image/jpeg" disabled={busy}
+                onChange={(event) => { setCharacterFile(event.target.files?.[0] ?? null); setError(""); }} />
+              <span className="mt-1 block text-gray-600">Large photos are resized in your browser before upload.</span>
+            </label>
+          )}
+          {characterMode === "prompt" && (
+            <label className="text-sm">Character description
+              <textarea className={fieldClass} rows={2} maxLength={500} value={characterPrompt} disabled={busy}
+                onChange={(event) => setCharacterPrompt(event.target.value)}
+                placeholder="A moon explorer in a yellow spacesuit" />
+              <span className="mt-1 block text-gray-600">The configured image provider generates this character.</span>
+            </label>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={injectDemoBug} disabled={busy} onChange={(event) => setInjectDemoBug(event.target.checked)} />
             Demonstrate a failed test and automatic repair

@@ -213,6 +213,8 @@ test.describe("UI: Dashboard Project Creation", () => {
         const body = route.request().postDataJSON();
         expect(body.theme).toBe("space");
         expect(body.injectDemoBug).toBe(true);
+        expect(body.characterImage).toBeUndefined();
+        expect(body.characterPrompt).toBeUndefined();
         expect(route.request().headers()["x-api-key"]).toBe(API_KEY);
         result.projectId = body.projectId;
         createdProjectIds.push(body.projectId);
@@ -235,6 +237,55 @@ test.describe("UI: Dashboard Project Creation", () => {
       await dialog.getByRole("button", { name: "Done" }).click();
       await page.reload();
       await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    });
+  }
+
+  for (const character of ["upload", "prompt"]) {
+    test(`submits the selected character ${character} input`, async ({ page }) => {
+      await page.getByRole("button", { name: /NEW_PROJ/ }).click();
+      const dialog = page.getByRole("dialog", { name: "Playable Factory" });
+      await dialog.getByLabel("Project name").fill(`Character ${Date.now()}`);
+      const mode = dialog.getByLabel("Player character");
+      const submit = dialog.getByRole("button", { name: "Build and verify" });
+      await mode.selectOption("prompt");
+      await expect(submit).toBeDisabled();
+      await dialog.getByLabel("Character description").fill("A fox with a moon helmet");
+      if (character === "upload") {
+        await mode.selectOption("upload");
+        await expect(submit).toBeDisabled();
+        const largePng = await page.evaluate(() => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 1200;
+          canvas.height = 900;
+          const ctx = canvas.getContext("2d")!;
+          const pixels = ctx.createImageData(1200, 900);
+          for (let start = 0; start < pixels.data.length; start += 65536) {
+            crypto.getRandomValues(pixels.data.subarray(start, start + 65536));
+          }
+          ctx.putImageData(pixels, 0, 0);
+          return canvas.toDataURL("image/png").split(",")[1];
+        });
+        const buffer = Buffer.from(largePng, "base64");
+        expect(buffer.length).toBeGreaterThan(3 * 1024 * 1024);
+        await dialog.getByLabel(/Character image/).setInputFiles({ name: "photo.png", mimeType: "image/png", buffer });
+      }
+      const requestPromise = page.waitForRequest("**/api/factory/runs");
+      await page.route("**/api/factory/runs", (route) => route.fulfill({ status: 503, json: { error: "Test provider offline" } }));
+      await submit.click();
+      const body = (await requestPromise).postDataJSON();
+      createdProjectIds.push(body.projectId);
+      if (character === "upload") {
+        expect(body.characterPrompt).toBeUndefined();
+        expect(body.characterImage).not.toContain("data:");
+        const png = Buffer.from(body.characterImage, "base64");
+        expect(png.length).toBeLessThanOrEqual(3 * 1024 * 1024);
+        expect(png.readUInt32BE(16)).toBe(768);
+        expect(png.readUInt32BE(20)).toBe(576);
+      } else {
+        expect(body.characterImage).toBeUndefined();
+        expect(body.characterPrompt).toBe("A fox with a moon helmet");
+      }
+      await expect(dialog.getByRole("alert")).toContainText("Test provider offline");
     });
   }
 

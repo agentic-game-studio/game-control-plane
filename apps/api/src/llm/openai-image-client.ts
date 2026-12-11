@@ -1,4 +1,4 @@
-import { loadConfig } from "../config.js";
+import { readImageProviderConfig } from "../config.js";
 import { logger } from "../utils/logger.js";
 
 export interface ImageGenerationOptions {
@@ -28,12 +28,12 @@ export interface ImageGenerationStreamEvents {
 }
 
 export function isOpenAIAvailable(): boolean {
-  const config = loadConfig();
+  const config = readImageProviderConfig();
   return !!(config.OPENAI_API_KEY?.trim());
 }
 
 function getOpenAIConfig() {
-  const config = loadConfig();
+  const config = readImageProviderConfig();
   const apiKey = config.OPENAI_API_KEY?.trim();
   if (!apiKey) {
     throw new Error("OPENAI_API_KEY is not configured. Set it in .env to use GPT Image 2.");
@@ -48,16 +48,19 @@ function getOpenAIConfig() {
 export async function generateImage(
   prompt: string,
   options: ImageGenerationOptions = {},
+  signal?: AbortSignal,
 ): Promise<ImageGenerationResult[]> {
   const { baseUrl, apiKey, model } = getOpenAIConfig();
 
+  const selectedModel = options.model ?? model;
+  const gptImage = selectedModel.startsWith("gpt-image-");
   const body = {
-    model: options.model ?? model,
+    model: selectedModel,
     prompt,
     n: options.n ?? 1,
     size: options.size ?? "1024x1024",
-    quality: options.quality,
-    response_format: options.responseFormat ?? "b64_json",
+    quality: gptImage && options.quality ? (options.quality === "hd" ? "high" : "medium") : options.quality,
+    response_format: gptImage ? undefined : options.responseFormat ?? "b64_json",
   };
 
   logger.info({ model: body.model, size: body.size, n: body.n },
@@ -70,6 +73,7 @@ export async function generateImage(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
+    signal,
   });
 
   if (!response.ok) {

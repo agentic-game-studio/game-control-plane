@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gameSpecSchema, qaFailureReportSchema, type GameSpecIR, type QAFailureReport } from "@game-studio/config";
 import type { FactoryAttempt, FactoryRunResult } from "@game-studio/types";
+import { prepareFactorySprites } from "./factory-sprites.js";
 import { newId } from "../utils/ids.js";
 
 const template = fileURLToPath(new URL("../../../../templates/platformer_2d/", import.meta.url));
@@ -42,7 +43,7 @@ function repairGap(spec: GameSpecIR, report: QAFailureReport): FactoryAttempt["p
 }
 
 /** Each invocation gets a fresh project. The editable output and every QA input are retained. */
-export async function compileAndVerify(input: unknown, runsDir: string, binary: string): Promise<FactoryRunResult> {
+export async function compileAndVerify(input: unknown, runsDir: string, binary: string, characterImage?: Buffer): Promise<FactoryRunResult> {
   const spec = gameSpecSchema.parse(input);
   const runId = newId("run");
   const runDir = path.join(runsDir, runId);
@@ -57,6 +58,13 @@ export async function compileAndVerify(input: unknown, runsDir: string, binary: 
         || /^[\w-]+\.(gd|tscn)$/.test(file) || file === "project.godot" || file === "export_presets.cfg";
     },
   });
+  try {
+    await prepareFactorySprites(projectPath, spec, characterImage);
+  } catch (error) {
+    // No playtest evidence exists until the assets are ready.
+    await fs.rm(runDir, { recursive: true, force: true });
+    throw error;
+  }
   const result: FactoryRunResult = { projectId: spec.projectId, runId, projectPath, passed: false, attempts: [] };
   const levelFile = path.join(projectPath, "level_spec.json");
   for (let attempt = 1; attempt <= MAX_REPAIRS + 1; attempt++) {

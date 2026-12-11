@@ -2,6 +2,17 @@ import "dotenv/config";
 import { z } from "zod";
 import { KIMI_DEFAULT_MODEL } from "./config/model-mapping.js";
 
+const imageProviderEnv = z.object({
+  OPENAI_API_KEY: z.string().optional().default(""),
+  OPENAI_BASE_URL: z.string().url().default("https://api.openai.com"),
+  OPENAI_IMAGE_MODEL: z.string().default("gpt-image-2"),
+});
+
+// Standalone factory runs only need the image provider settings for text prompts.
+export function readImageProviderConfig() {
+  return imageProviderEnv.parse(process.env);
+}
+
 const envSchema = z
   .object({
     // Kimi provider (optional if ZAI_API_KEY is set)
@@ -10,10 +21,7 @@ const envSchema = z
     // Z.ai provider (optional if KIMI_API_KEY is set)
     ZAI_API_KEY: z.string().optional().default(""),
     ZAI_BASE_URL: z.string().url().default("https://api.z.ai/api/anthropic"),
-    // OpenAI image generation provider (optional)
-    OPENAI_API_KEY: z.string().optional().default(""),
-    OPENAI_BASE_URL: z.string().url().default("https://api.openai.com"),
-    OPENAI_IMAGE_MODEL: z.string().default("gpt-image-2"),
+    ...imageProviderEnv.shape,
     // MiroMind deep research provider (optional)
     MIROMIND_API_KEY: z.string().optional().default(""),
     MIROMIND_BASE_URL: z.string().url().default("https://api.miromind.ai"),

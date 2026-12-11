@@ -4,13 +4,19 @@ Studio_OS turns a validated level specification into an editable Godot 4 platfor
 
 ## Run the Playable Factory
 
-From the studio dashboard, choose **New Project**, pick a theme, and select **Build and verify**. Enable the repair demonstration to see the bot miss a jump, inspect the recorded geometry change, and see whether the next playthrough reaches the goal.
+From the studio dashboard, choose **New Project**, pick a theme and a player character, and select **Build and verify**. Enable the repair demonstration to see the bot miss a jump, inspect the recorded geometry change, and see whether the next playthrough reaches the goal.
 
 For a local run without starting the studio or configuring a model provider, install the repository dependencies and Godot 4 (tested with 4.4.1 and 4.6.2). Set `GODOT_BIN` to the Godot executable if it is outside the default search path. Docker deployments need a Linux Godot executable and its runtime libraries on the API host.
 
 ```sh
 pnpm --filter @game-studio/api factory --output /tmp/playable-factory --demo-bug
 ```
+
+To use a photo, sketch, or logo, choose **Upload an image**, or add `--character /absolute/path/to/image.png` to the CLI command. The factory accepts PNG and JPEG, generates six 64×64 animation frames, then writes the measured player and enemy hitboxes into the level spec. The game reads the generated PNGs locally.
+
+Transparent artwork and characters on plain backgrounds work with the Node dependencies. For photos with complex backgrounds, configure `PIPELINE_PYTHON` with the asset pipeline’s CPU-enabled `rembg` installation and its U2-Net model. The browser resizes large uploads before sending them. The CLI accepts images up to 3 MiB and 16 megapixels.
+
+To generate a character from text, choose **Generate from a description**, or pass `--character-prompt "a moon explorer in a yellow spacesuit"`. This option uses the configured image provider at build time and requires `OPENAI_API_KEY`.
 
 Each run writes an editable `game/project.godot`, its `level_spec.json`, and a `result.json` manifest. Each attempt retains its input, engine report, and physics telemetry. A failed attempt includes its gameplay frame and any geometry patch applied before the next attempt. The runner stops when the player reaches the goal, encounters a failure it cannot repair, or uses all three repairs.
 
