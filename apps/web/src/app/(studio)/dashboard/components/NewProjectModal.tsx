@@ -55,15 +55,12 @@ export function NewProjectModal({ isOpen, onClose, onSubmit }: NewProjectModalPr
     }
     setValidating(true);
     try {
-      const result = await apiFetch<{ success: boolean; data: PathValidation }>(
-        "/api/dashboard/validate-path",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ path: path.trim() }),
-        }
-      );
-      setPathValidation(result.data);
+      const validation = await apiFetch<PathValidation>("/api/dashboard/validate-path", {
+        method: "POST",
+        body: JSON.stringify({ path: path.trim() }),
+      });
+      setPathValidation(validation);
+      return validation;
     } catch {
       setPathValidation(null);
     } finally {
@@ -99,43 +96,12 @@ export function NewProjectModal({ isOpen, onClose, onSubmit }: NewProjectModalPr
 
     // Validate absolute path before submit
     if (workspacePath && workspacePath.startsWith("/")) {
-      // 15-H-new-project-modal-stale-closure: the previous code did
-      // `await validatePath(workspacePath)` (which calls
-      // setPathValidation in state) and then immediately read
-      // `pathValidation` from the closure to decide whether to bail.
-      // But the closure's `pathValidation` is the value from when
-      // handleSubmit was last memoized — the freshly-set state isn't
-      // visible to this same function call. If the user clicked
-      // Submit with no prior blur validation, pathValidation was
-      // null, validatePath set it, but the next line's `if
-      // (pathValidation && ...)` was still reading the OLD null —
-      // so an invalid path would be silently accepted. Read the
-      // freshly-validated result back from the server and use that
-      // local variable instead.
-      let validation = pathValidation;
+      const validation = pathValidation ?? await validatePath(workspacePath);
       if (!validation) {
-        try {
-          const result = await apiFetch<{ success: boolean; data: PathValidation }>(
-            "/api/dashboard/validate-path",
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ path: workspacePath.trim() }),
-            }
-          );
-          validation = result.data;
-          setPathValidation(result.data);
-        } catch {
-          // Treat as invalid but don't block the user from a relative
-          // path submission — the server will validate again on POST.
-          if (workspacePath.startsWith("/")) {
-            setSubmitError("Could not validate workspace path");
-            return;
-          }
-          validation = null;
-        }
+        setSubmitError("Could not validate workspace path");
+        return;
       }
-      if (validation && !validation.valid) {
+      if (!validation.valid) {
         setSubmitError(validation.error ?? "Invalid workspace path");
         return;
       }

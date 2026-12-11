@@ -709,11 +709,6 @@ test.describe("Director Consultation Sessions", () => {
       // Check that chat:session:deleted was broadcast
       const events = await page.evaluate(() => (window as any).__wsEvents || []);
 
-      // Debug: log all event types
-      const eventTypes = events.map((e: any) => e.type);
-      console.log("Captured WebSocket event types:", eventTypes);
-      console.log("Looking for sessionId:", session.id);
-
       const sessionDeletedEvents = events.filter(
         (e: any) => e.type === "chat:session:deleted" && e.sessionId === session.id
       );
