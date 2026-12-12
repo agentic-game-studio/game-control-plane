@@ -26,8 +26,11 @@ function createRequestId() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
-function saveReceipt(receipt: VisitorReceipt) {
-  try { sessionStorage.setItem(receiptKey, JSON.stringify(receipt)); } catch { /* Storage may be disabled. */ }
+function saveReceipt(receipt: VisitorReceipt | null) {
+  try {
+    if (receipt) sessionStorage.setItem(receiptKey, JSON.stringify(receipt));
+    else sessionStorage.removeItem(receiptKey);
+  } catch { /* Storage may be disabled. */ }
 }
 
 export default function BoothPage() {
@@ -106,6 +109,8 @@ export default function BoothPage() {
     if (submitting.current || locked) return;
     submitting.current = true;
     setSending("start");
+    setReceipt(null);
+    saveReceipt(null);
     setRetryError("");
     setError("");
     try {

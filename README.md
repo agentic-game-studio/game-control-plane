@@ -60,7 +60,7 @@ pnpm --filter @game-studio/api factory:batch --character photo.png --count 10 --
 
 Pass `--brand-color "#127f77"` to use the same brand accent and preserve the source character colors across the batch. Use a new output directory. The batch varies jump count and platform gaps while keeping the space theme, physics, photo, and click-through URL consistent. Each ZIP must pass its own Godot playtest and the strict size check. The CLI retains QA evidence under `runs/` and updates `manifest.json` after each variant with the result, archive size, and SHA-256. A failed variant is recorded and the remaining variants continue. The command exits nonzero if any variant failed.
 
-To recover an interrupted batch, repeat the command with the same photo, count and click-through URL, add `--resume-from /absolute/path/to/previous-batch`, and choose a fresh `--output` directory. Matching ZIPs and their Godot evidence are copied into the new directory. Entries with failed or missing results, damaged ZIPs, or changed layouts or branding are generated again. The previous batch stays available.
+To recover an interrupted batch, repeat the command with the same photo, count and click-through URL, add `--resume-from /absolute/path/to/previous-batch`, and choose a fresh `--output` directory. Matching ZIPs and their Godot evidence are copied into the new directory. A variant is generated again if its ZIP is damaged, its final playthrough is missing the goal, or its layout, branding, or editable project sources differ from the current generator. The previous batch stays available.
 
 [Playable ads beta verification results](docs/verification/playable-ads-beta/README.md)
 

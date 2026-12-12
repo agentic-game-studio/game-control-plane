@@ -1,8 +1,9 @@
 import { hash } from "node:crypto";
-import { cp, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { createFactorySpec, gameSpecSchema, type GameSpecIR } from "@game-studio/config";
+import { factoryTemplateDirectory, isFactoryProjectSource } from "./factory.js";
 import type { FactoryRunResult } from "@game-studio/types";
 
 // Each course pairs an opening jump with a different landing-to-landing rhythm.
@@ -75,7 +76,15 @@ export async function reuseBatchVariant(previous: string, output: string, row: B
     expected.assets.playerSprite.hitbox = original.assets.playerSprite.hitbox;
     expected.assets.enemySprite.hitbox = original.assets.enemySprite.hitbox;
     if (!isDeepStrictEqual(expected, original)) return false;
+    const sources = (await readdir(factoryTemplateDirectory)).filter(isFactoryProjectSource);
+    for (const name of sources) {
+      const projectFile = await readFile(path.join(source, "game", name));
+      if (!projectFile.equals(await readFile(path.join(factoryTemplateDirectory, name)))) return false;
+    }
     const winning = "attempt-" + run.attempts.length;
+    const telemetry = await readFile(path.join(source, winning, "telemetry.jsonl"), "utf8");
+    const samples = telemetry.trimEnd().split("\n").map(line => JSON.parse(line));
+    if (samples.at(-1)?.state !== "goal") return false;
     const report = JSON.parse(await readFile(path.join(source, winning, "qa_report.json"), "utf8"));
     if (!isDeepStrictEqual(report, run.attempts.at(-1)?.report) || !isDeepStrictEqual(await readSpec(winning), await readSpec("game"))) return false;
     if (!run.assetDigests) return false;

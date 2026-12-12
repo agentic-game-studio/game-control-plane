@@ -226,3 +226,29 @@ test("an archived publication clears private visitor input after the submission 
   await expect(character).toHaveValue("photo");
   await expect(page.locator("form [role=alert]")).toHaveCount(0);
 });
+
+test("a new visitor's unreadable photo cannot leave the previous visitor's QR on the station", async ({ page }) => {
+  let booth: BoothState = { active: null, phase: "idle", demo: false, failureFrames: {}, attempts: [] };
+  let starts = 0;
+  await page.route("**/api/factory/booth", route => route.fulfill({ json: { success: true, data: booth } }));
+  await page.route("**/api/factory/booth/runs", route => {
+    starts++;
+    const { requestId } = route.request().postDataJSON();
+    booth = { ...booth, phase: "ready", requestId, active: { requestId, runId: "run-first",
+      url: "https://first.example.test", qrDataUrl: "data:image/png;base64,AQ==" } };
+    return route.fulfill({ status: 202, json: { success: true, data: booth } });
+  });
+  await page.goto("/booth");
+  const start = page.getByRole("button", { name: "Build and share my game" });
+  const takeaway = page.getByRole("link", { name: "Open playable game" });
+  await start.click();
+  await expect(takeaway).toHaveAttribute("href", "https://first.example.test");
+  await page.getByLabel(/Character photo/).setInputFiles({ name: "broken.jpg", mimeType: "image/jpeg", buffer: Buffer.from("broken") });
+  await start.click();
+  await expect(page.getByText("Could not read that image. Choose a PNG or JPEG.")).toBeVisible();
+  await expect(takeaway).toHaveCount(0);
+  await page.reload();
+  await expect(start).toBeEnabled();
+  await expect(page.getByAltText("Scan to play this game")).toHaveCount(0);
+  expect(starts).toBe(1);
+});

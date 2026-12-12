@@ -11,10 +11,14 @@ import type { FactoryAttempt, FactoryRunResult } from "@game-studio/types";
 import { prepareFactorySprites } from "./factory-sprites.js";
 import { newId } from "../utils/ids.js";
 
-const template = fileURLToPath(new URL("../../../../templates/platformer_2d/", import.meta.url));
+export const factoryTemplateDirectory = fileURLToPath(new URL("../../../../templates/platformer_2d/", import.meta.url));
 const exec = promisify(execFile);
 const MAX_REPAIRS = 3;
 export const factoryAssetNames = ["player", "enemy", "tileset", "background"] as const;
+
+export function isFactoryProjectSource(file: string) {
+  return /^[\w-]+\.(gd|tscn)$/.test(file) || ["project.godot", "export_presets.cfg", "web-touch.js"].includes(file);
+}
 
 export function godotExecutable(configured?: string): string {
   if (configured) return configured;
@@ -62,12 +66,12 @@ export async function compileAndVerify(input: unknown, runsDir: string, binary: 
   await fs.mkdir(runsDir, { recursive: true });
   await fs.mkdir(runDir);
   const projectPath = path.join(runDir, "game");
-  await fs.cp(template, projectPath, {
+  await fs.cp(factoryTemplateDirectory, projectPath, {
     recursive: true,
     filter: source => {
-      const file = path.relative(template, source);
+      const file = path.relative(factoryTemplateDirectory, source);
       return file === "" || file === "assets" || /^assets[/\\]\w+\.png$/.test(file)
-        || /^[\w-]+\.(gd|tscn)$/.test(file) || file === "project.godot" || file === "export_presets.cfg" || file === "web-touch.js";
+        || isFactoryProjectSource(file);
     },
   });
   try {

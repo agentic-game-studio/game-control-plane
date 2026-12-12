@@ -1,8 +1,9 @@
 import { hash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gameSpecSchema } from "@game-studio/config";
+import { factoryTemplateDirectory, isFactoryProjectSource } from "./factory.js";
 import { expect, it } from "vitest";
 import { createBatchVariants, reuseBatchVariant } from "./factory-batch.js";
 
@@ -40,6 +41,12 @@ it("resumes matching branded archives with relocatable QA evidence and regenerat
     const output = path.join(root, "resumed");
     await mkdir(path.join(run, "game", "assets"), { recursive: true });
     await mkdir(path.join(run, "attempt-1"));
+    for (const file of (await readdir(factoryTemplateDirectory)).filter(isFactoryProjectSource)) {
+      await copyFile(path.join(factoryTemplateDirectory, file), path.join(run, "game", file));
+    }
+    const telemetryFile = path.join(run, "attempt-1", "telemetry.jsonl");
+    const sceneFile = path.join(run, "game", "Main.tscn");
+    await writeFile(telemetryFile, '{"state":"ground"}\n{"state":"goal"}\n');
     const report = { attempt: 1, passed: true, telemetrySummary: "Goal reached" };
     const digest = hash("sha256", "sample");
     const assetDigests: Record<string, string> = {};
@@ -59,6 +66,15 @@ it("resumes matching branded archives with relocatable QA evidence and regenerat
     const copied = JSON.parse(await readFile(path.join(output, "runs", runId, "result.json"), "utf8"));
     expect(copied.projectPath).toBe(path.join(output, "runs", runId, "game"));
     expect(await readFile(path.join(output, row.file), "utf8")).toBe("sample");
+    const scene = await readFile(sceneFile);
+    await writeFile(sceneFile, "broken");
+    expect(await reuseBatchVariant(root, output, row, spec)).toBe(false);
+    await writeFile(sceneFile, scene);
+    await writeFile(telemetryFile, '{"state":"ground"}\n');
+    expect(await reuseBatchVariant(root, output, row, spec)).toBe(false);
+    await rm(telemetryFile);
+    expect(await reuseBatchVariant(root, output, row, spec)).toBe(false);
+    await writeFile(telemetryFile, '{"state":"goal"}\n');
     await writeFile(path.join(root, row.file), "broken");
     expect(await reuseBatchVariant(root, output, row, spec)).toBe(false);
   } finally {

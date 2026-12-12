@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { gunzipSync } from "node:zlib";
 import { createPlatformerSpec } from "@game-studio/config";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { unzipSync } from "fflate";
 import sharp from "sharp";
 import { compileAndVerify, godotExecutable } from "./factory.js";
@@ -229,5 +229,50 @@ it("loads the MRAID bridge once across injected and script-served hosts", async 
     runInNewContext(script, { window, document, __CLICK_URL__: "", $GODOT_THREADS_ENABLED: false });
     expect(requests).toEqual(injected ? [] : ["mraid.js"]);
     expect(registrations).toEqual(["ready"]);
+  }
+});
+
+it("recovers a missing ad loader once and keeps the campaign available after a permanent failure", async () => {
+  const html = await fs.readFile(path.join(template, "mraid.html"), "utf8");
+  const script = html.match(/<script>([^]*?)<\/script>/)![1];
+  const destination = "https://example.org/campaign";
+  for (const retrySucceeds of [true, false]) {
+    let starts = 0;
+    let requests = 0;
+    const listeners = new Map<string, (visible: boolean) => void>();
+    const open = vi.fn();
+    const mraid = { getState: () => "default", getVersion: () => "2.0", isViewable: () => true, open,
+      addEventListener: (name: string, listener: (visible: boolean) => void) => listeners.set(name, listener) };
+    const message = { hidden: false, textContent: "" };
+    let click!: (event: { isTrusted: boolean }) => void;
+    const offer = { hidden: true, addEventListener: (_: string, listener: typeof click) => { click = listener; } };
+    const context = {
+      window: { mraid, dispatchEvent() {} }, Event, __CLICK_URL__: destination,
+      $GODOT_THREADS_ENABLED: false, $GODOT_CONFIG: {}, Engine: undefined as (new () => unknown) | undefined,
+      document: { hidden: false, addEventListener() {}, createElement: () => ({}),
+        getElementById: (id: string) => id === "offer" ? offer : message,
+        head: { appendChild(tag: { onload(): void; onerror(): void }) {
+          requests++;
+          if (retrySucceeds) {
+            context.Engine = class { async startGame() { starts++; } };
+            tag.onload();
+          } else tag.onerror();
+        } },
+      },
+    };
+    runInNewContext(script, context);
+    await vi.waitFor(() => expect(offer.hidden).toBe(false));
+    expect(requests).toBe(1);
+    expect(starts).toBe(retrySucceeds ? 1 : 0);
+    if (retrySucceeds) expect(message.hidden).toBe(true);
+    else expect(message.textContent).toBe("The game could not load.");
+    listeners.get("viewableChange")!(false);
+    expect(offer.hidden).toBe(true);
+    click({ isTrusted: true });
+    listeners.get("viewableChange")!(true);
+    click({ isTrusted: false });
+    expect(open).not.toHaveBeenCalled();
+    click({ isTrusted: true });
+    expect(open.mock.calls).toEqual([[destination]]);
   }
 });

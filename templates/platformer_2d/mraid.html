@@ -25,7 +25,7 @@
     const message = document.getElementById("message");
     let exposed = false;
     let started = false;
-    let loaded = false;
+    let startupFinished = false;
     let ready = false;
     let listener;
     const ad = window.studioPlayableAd = {
@@ -38,16 +38,33 @@
       ad.visible = ready && exposed && !document.hidden && host.getState() !== "hidden";
       if (listener) listener(ad.visible);
       if (!ad.visible) window.dispatchEvent(new Event("platformer-ad-hidden"));
-      offer.hidden = !loaded || !ad.visible;
+      offer.hidden = !startupFinished || !ad.visible;
       if (!started && ad.visible) {
         started = true;
         message.textContent = "Loading game…";
+        startGame();
+      }
+    }
+
+    async function startGame() {
+      try {
+        if (typeof Engine !== "function") {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.onload = resolve;
+            script.onerror = reject;
+            script.src = "$GODOT_URL";
+            document.head.appendChild(script);
+          });
+        }
         const engine = new Engine($GODOT_CONFIG);
-        engine.startGame({ canvas: document.getElementById("canvas") }).then(() => {
-          loaded = true;
-          message.hidden = true;
-          update();
-        }).catch(() => { message.textContent = "The game could not load."; });
+        await engine.startGame({ canvas: document.getElementById("canvas") });
+        message.hidden = true;
+      } catch {
+        message.textContent = "The game could not load.";
+      } finally {
+        startupFinished = true;
+        update();
       }
     }
 
@@ -71,7 +88,7 @@
     }
 
     offer.addEventListener("click", event => {
-      if (event.isTrusted && loaded && ad.visible) host.open(destination);
+      if (event.isTrusted && startupFinished && ad.visible) host.open(destination);
     });
     function connectBridge() {
       host = window.mraid;
